@@ -452,8 +452,9 @@ canvas#world{width:100%;height:100%;display:block}
     <div class="logbar" id="logbar"></div>
 
     <div class="stats">
-      <div class="row"><span class="nm">气血</span><span class="track hp"><i id="hpBar"></i></span><span class="val" id="hpVal"></span></div>
-      <div class="row"><span class="nm">灵力</span><span class="track mp"><i id="mpBar"></i></span><span class="val" id="mpVal"></span></div>
+      <!-- 气血/灵力挪到人物头顶（战斗与掉血时才出现），左下只留体力与兵刃 -->
+      <div class="row" style="display:none"><span class="nm">气血</span><span class="track hp"><i id="hpBar"></i></span><span class="val" id="hpVal"></span></div>
+      <div class="row" style="display:none"><span class="nm">灵力</span><span class="track mp"><i id="mpBar"></i></span><span class="val" id="mpVal"></span></div>
       <div class="row"><span class="nm">体力</span><span class="track st"><i id="stBar"></i></span><span class="val" id="stVal"></span></div>
       <div class="row"><span class="nm">兵刃</span><span class="wp" id="wpName">徒手</span></div>
       <div class="row" id="beastRow" style="display:none"><span class="nm">兽性</span><span class="track bs"><i id="bsBar"></i></span><span class="val" id="bsVal"></span></div>
@@ -537,7 +538,7 @@ canvas#world{width:100%;height:100%;display:block}
           <div class="cspane" id="csPane"></div>
         </div>
       </div>
-      <div class="foot">B / Esc 收起 · 战中 左/右键 放当前动作 · <kbd>1</kbd>-<kbd>4</kbd> 换诀</div>
+      <div class="foot">B / Esc 收起 · 左键 点地走位 · 右键 放当前动作 · <kbd>1</kbd>-<kbd>4</kbd> 换诀</div>
     </div>
   </div>
 
@@ -599,7 +600,7 @@ canvas#world{width:100%;height:100%;display:block}
         <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 行走 &nbsp;·&nbsp; <kbd>Shift</kbd> 疾行<br>
         <kbd>E</kbd> 入地标 / 与人交谈 &nbsp;·&nbsp; <kbd>J</kbd> 出手斩妖 &nbsp;·&nbsp; <kbd>Q</kbd> 打坐 &nbsp;·&nbsp; <kbd>B</kbd> 人物<br>
         <kbd>F</kbd> 道法 &nbsp;·&nbsp; <kbd>R</kbd> 御剑 &nbsp;·&nbsp; <kbd>Z</kbd><kbd>X</kbd> 调剑速 &nbsp;·&nbsp; <kbd>Tab</kbd> 山海图 &nbsp;·&nbsp; <kbd>Esc</kbd> 退出<br>
-        遭妖即战：<b>右键</b>放当前动作（符诀或斩击），<b>左键</b>同样，<kbd>1</kbd>-<kbd>4</kbd> 换诀，<kbd>J</kbd> 切斩击，<kbd>Esc</kbd> 脱战；<br>
+        遭妖即战：<b>左键</b>点地走位，<b>右键</b>放当前动作（符诀或斩击），<kbd>1</kbd>-<kbd>4</kbd> 换诀，<kbd>J</kbd> 切斩击，<kbd>Esc</kbd> 脱战；<br>
         山林多妖，行路小心；宗门坊市可歇脚，秘境深处有大机缘
       </div>
       <button id="startBtn">起 行</button>
@@ -759,45 +760,150 @@ function nearLand(tx,ty){
   }
   return false;
 }
-function drawTileBase(sx,sy,tx,ty,t,g){
-  g.fillStyle=colOf(tx,ty);
-  g.fillRect(sx,sy,TS+1,TS+1);
-
-  /* 大尺度光斑：让草地有明暗起伏而不出现方格 */
-  const lg=lightOf(tx,ty);
-  if(lg>0.5){
-    g.fillStyle='rgba(248,246,214,'+((lg-0.5)*0.20).toFixed(3)+')';
-    g.fillRect(sx,sy,TS+1,TS+1);
-  } else {
-    g.fillStyle='rgba(24,38,30,'+((0.5-lg)*0.16).toFixed(3)+')';
-    g.fillRect(sx,sy,TS+1,TS+1);
+const tcolRGB=new Map();
+function colRGB(tx,ty){
+  const cx=tx<0?0:(tx>=MAPW?MAPW-1:tx), cy=ty<0?0:(ty>=MAPH?MAPH-1:ty);
+  const k=cy*MAPW+cx;
+  let v=tcolRGB.get(k);
+  if(v) return v;
+  const t=terr(cx,cy), c=BASE_COL[t];
+  let r=c[0], gg=c[1], bb=c[2], n=0, sr=0, sg=0, sb=0;
+  for(let k=0;k<4;k++){
+    const nx=cx+NB4[k][0], ny=cy+NB4[k][1];
+    if(nx<0||ny<0||nx>=MAPW||ny>=MAPH) continue;
+    const nt=terr(nx,ny);
+    if(nt!==t){ sr+=BASE_COL[nt][0]; sg+=BASE_COL[nt][1]; sb+=BASE_COL[nt][2]; n++; }
   }
-
-  /* 坡向明暗：雪岭不做逐格明暗，免得整片出方格 */
-  const e=elevOf(tx,ty), e2=elevOf(tx+1,ty+1);
-  const sl=(e2-e)*2.4;
-  if(t!==T_PEAK){
-  if(sl>0.003){
-    g.fillStyle='rgba(8,14,10,'+Math.min(0.17,sl*0.5).toFixed(3)+')';
-    g.fillRect(sx,sy,TS+1,TS+1);
-  } else if(sl<-0.003){
-    g.fillStyle='rgba(255,250,226,'+Math.min(0.09,-sl*0.24).toFixed(3)+')';
-    g.fillRect(sx,sy,TS+1,TS+1);
+  if(n){ const w=0.15; r=r*(1-w)+sr/n*w; gg=gg*(1-w)+sg/n*w; bb=bb*(1-w)+sb/n*w; }
+  v=[r,gg,bb];
+  tcolRGB.set(k,v);
+  return v;
+}
+function lightAt(tx,ty){
+  return lightOf(tx<0?0:(tx>=MAPW?MAPW-1:tx), ty<0?0:(ty>=MAPH?MAPH-1:ty));
+}
+/* ---- 地形渲染：连续海拔场取色 ----
+   地形“类型”本来是逐格按阈值切出来的，切完就是一块块方砖。
+   渲染时改成：把海拔 e、湿度 m 这两个连续场在斜坐标上做双线性取样，
+   再用软阈值混色。海陆线于是成了自然曲线，沙滩到草地是渐变，
+   不会再有直角台阶，也不会出现整格色块。 */
+const eMap=new Float32Array(MAPW*MAPH), mMap=new Float32Array(MAPW*MAPH);
+const emKnown=new Uint8Array(MAPW*MAPH);
+function eOf(tx,ty){
+  if(tx<0||ty<0||tx>=MAPW||ty>=MAPH) return 0.5;
+  const i=ty*MAPW+tx;
+  if(!emKnown[i]){ eMap[i]=fbm(tx/44,ty/44,11,5); mMap[i]=fbm(tx/28+40,ty/28+40,77,3); emKnown[i]=1; }
+  return eMap[i];
+}
+function mOf(tx,ty){
+  if(tx<0||ty<0||tx>=MAPW||ty>=MAPH) return 0.5;
+  const i=ty*MAPW+tx;
+  if(!emKnown[i]){ eMap[i]=fbm(tx/44,ty/44,11,5); mMap[i]=fbm(tx/28+40,ty/28+40,77,3); emKnown[i]=1; }
+  return mMap[i];
+}
+const ss01=(t)=>{ t=t<0?0:(t>1?1:t); return t*t*(3-2*t); };
+function sstep(v,a,b){ return ss01((v-a)/(b-a)); }
+/* 软阈值混色：water→sand→(grass/forest)→rock→peak */
+const CW=BASE_COL[0], CS=BASE_COL[1], CG=BASE_COL[2], CF=BASE_COL[3], CR=BASE_COL[4], CP=BASE_COL[5];
+const GRASS_DRY=[131,144,95], GRASS_WET=[88,124,74], GRASS_MID=[111,141,87];
+function terrColor(e,mw,out){
+  const WE=0.0085, WM=0.022;
+  /* 草色随湿度走：干处偏黄，湿处压深，成片才有远近，不会是一块死绿 */
+  const bw=sstep(mw,0.40,0.66);
+  const CG=[GRASS_DRY[0]+(GRASS_WET[0]-GRASS_DRY[0])*bw,
+            GRASS_DRY[1]+(GRASS_WET[1]-GRASS_DRY[1])*bw,
+            GRASS_DRY[2]+(GRASS_WET[2]-GRASS_DRY[2])*bw];
+  const a1=sstep(e,0.335-WE,0.335+WE);
+  const a2=sstep(e,0.372-WE,0.372+WE);
+  const a3=sstep(e,0.648-WE,0.648+WE);
+  const a4=sstep(e,0.836-WE,0.836+WE);
+  const bf=sstep(mw,0.565-WM,0.565+WM);
+  const br=sstep(mw,0.520-WM,0.520+WM);
+  let r=CW[0],gg=CW[1],b=CW[2];
+  const mix3=(c,w)=>{ r+=(c[0]-r)*w; gg+=(c[1]-gg)*w; b+=(c[2]-b)*w; };
+  mix3(CS,a1);
+  mix3([CG[0]+(CF[0]-CG[0])*bf, CG[1]+(CF[1]-CG[1])*bf, CG[2]+(CF[2]-CG[2])*bf], a2);
+  mix3([CG[0]+(CR[0]-CG[0])*br, CG[1]+(CR[1]-CG[1])*br, CG[2]+(CR[2]-CG[2])*br], a3);
+  mix3(CP,a4);
+  out[0]=r; out[1]=gg; out[2]=b;
+}
+function lightAtF(X,Y){
+  const gx=X/TS-0.5, gy=Y/TS-0.5;
+  const ix=Math.floor(gx), iy=Math.floor(gy);
+  let fx=gx-ix, fy=gy-iy;
+  fx=fx*fx*(3-2*fx); fy=fy*fy*(3-2*fy);
+  const a=lightAt(ix,iy), b=lightAt(ix+1,iy), c=lightAt(ix,iy+1), d=lightAt(ix+1,iy+1);
+  return (a*(1-fx)+b*fx)*(1-fy)+(c*(1-fx)+d*fx)*fy;
+}
+const _tc=[0,0,0];
+/* 逐像素上色（每格 16×16 采样，即 2 世界像素一个点），
+   再由区块画布平滑放大。这样地面是连续渐变的，
+   不会再有 4px 小方块拼出来的马赛克和锯齿台阶。 */
+function chunkField(cx,cy){
+  /* 每 4 世界像素取一个连续海拔/湿度样本，块边界外多取一格做余量。
+     直接对连续坐标求 fbm，而不是按格中心取再插值——
+     按格取值会让等值线顺着格线走，海边就会冒出一块块直角浅滩。 */
+  const STEP=4, M=TS;                  /* 1 格外扩 */
+  const n=(CHT*TS+2*M)/STEP+1;
+  const eA=new Float32Array(n*n), mA=new Float32Array(n*n);
+  const ox=cx*CHT*TS-M, oy=cy*CHT*TS-M;
+  for(let j=0;j<n;j++){
+    const wy=(oy+j*STEP)/TS;
+    for(let i=0;i<n;i++){
+      const wx=(ox+i*STEP)/TS;
+      eA[j*n+i]=fbm(wx/44,wy/44,11,3);
+      mA[j*n+i]=fbm(wx/28+40,wy/28+40,77,2);
+    }
   }
+  return {eA,mA,n,ox,oy,STEP};
+}
+function sampField(A,F,X,Y){
+  let fx=(X-F.ox)/F.STEP, fy=(Y-F.oy)/F.STEP;
+  fx=fx<0?0:(fx>F.n-1.002?F.n-1.002:fx);
+  fy=fy<0?0:(fy>F.n-1.002?F.n-1.002:fy);
+  const ix=fx|0, iy=fy|0, tx=fx-ix, ty=fy-iy;
+  const n=F.n, Aa=A;
+  return (Aa[iy*n+ix]*(1-tx)+Aa[iy*n+ix+1]*tx)*(1-ty)+(Aa[(iy+1)*n+ix]*(1-tx)+Aa[(iy+1)*n+ix+1]*tx)*ty;
+}
+function paintChunkPixels(cx,cy){
+  const RES=16;                        /* 每格 16 个采样点 = 2 世界像素 */
+  const W=CHT*RES, H=CHT*RES;
+  const tc=document.createElement('canvas');
+  tc.width=W; tc.height=H;
+  const tg=tc.getContext('2d');
+  const img=tg.createImageData(W,H);
+  const d=img.data;
+  const FE=chunkField(cx,cy);
+  let p=0;
+  for(let gy=0;gy<H;gy++){
+    const wy0=(cy*CHT)*TS+(gy+0.5)*TS/RES;
+    for(let gx=0;gx<W;gx++){
+      const wx0=(cx*CHT)*TS+(gx+0.5)*TS/RES;
+      /* 斜坐标：低频噪声把采样点轻轻揉歪，海岸线才会自然起伏 */
+      const ux=wx0/TS, uy=wy0/TS;
+      const X=wx0+(vnoise(ux*0.62,uy*0.62,313)-0.5)*0.72*TS;
+      const Y=wy0+(vnoise(ux*0.62+5.7,uy*0.62+2.9,317)-0.5)*0.72*TS;
+      const e=sampField(FE.eA,FE,X,Y), mw=sampField(FE.mA,FE,X,Y);
+      terrColor(e,mw,_tc);
+      const L=lightAtF(X,Y);
+      const wet=1-sstep(e,0.335-0.0085,0.335+0.0085);
+      const amp=0.075*wet+0.235*(1-wet);   /* 陆地明暗拉一点，草地才不是一块死绿 */
+      /* 中频斑块：三四格一块的浓淡，草地才有起伏，不是一层平色 */
+      const pn=vnoise(ux*0.30,uy*0.30,977);
+      const f=1+(L-0.5)*amp+((pn-0.5)*0.13)+((rnd2(cx*CHT+gx*0.37,cy*CHT+gy*0.41,7.3)-0.5)*0.040);
+      let R=_tc[0]*f+(pn-0.5)*10*(1-wet), G2=_tc[1]*f+(pn-0.5)*4*(1-wet), B2=_tc[2]*f-(pn-0.5)*7*(1-wet);
+      /* 岸线细沫：贴着同一条等值线走，给模糊的海岸一点轮廓，又不画成硬边 */
+      const dw=Math.abs(e-0.335);
+      if(dw<0.0045){
+        const k2=(1-dw/0.0045)*0.12;
+        R+=(246-R)*k2; G2+=(250-G2)*k2; B2+=(252-B2)*k2;
+      }
+      d[p]=R; d[p+1]=G2; d[p+2]=B2; d[p+3]=255;
+      p+=4;
+    }
   }
-
-  if(t===T_WATER){
-    const dg=g.createLinearGradient(sx,sy,sx,sy+TS);
-    dg.addColorStop(0,'rgba(20,54,74,.26)');
-    dg.addColorStop(1,'rgba(12,34,50,.08)');
-    g.fillStyle=dg;g.fillRect(sx,sy,TS+1,TS+1);
-  } else if(t===T_PEAK){
-    g.fillStyle='rgba(120,132,140,.12)';
-    g.fillRect(sx,sy,TS+1,TS+1);
-  } else if(t===T_SAND&&nearWater(tx,ty)){
-    g.fillStyle='rgba(120,116,84,.18)';
-    g.fillRect(sx,sy,TS+1,TS+1);
-  }
+  tg.putImageData(img,0,0);
+  return tc;
 }
 
 const TREES=[];
@@ -847,28 +953,7 @@ function drawTileDeco(sx,sy,tx,ty,t){
   const h=rnd2(tx,ty,3.7);
   const h2=rnd2(tx,ty,8.3), h3=rnd2(tx,ty,19.1);
 
-  if((t===T_SAND||t===T_GRASS)&&nearWater(tx,ty)){
-    /* 朝水面方向的湿润过渡带，替代生硬的方格拼接 */
-    let wd=null;
-    for(let k=0;k<4;k++){
-      const nx=tx+NB4[k][0],ny=ty+NB4[k][1];
-      if(nx<0||ny<0||nx>=MAPW||ny>=MAPH)continue;
-      if(terr(nx,ny)===T_WATER){wd=NB4[k];break;}
-    }
-    if(wd){
-      const x1=sx+(wd[0]>0?TS:0), y1=sy+(wd[1]>0?TS:0);
-      const x0=x1-wd[0]*12, y0=y1-wd[1]*12;
-      const wg=ctx.createLinearGradient(x0,y0,x1,y1);
-      wg.addColorStop(0,'rgba(52,96,116,0)');
-      wg.addColorStop(1,'rgba(44,84,104,.42)');
-      ctx.fillStyle=wg;ctx.fillRect(sx,sy,TS+1,TS+1);
-      ctx.strokeStyle='rgba(226,240,244,.30)';ctx.lineWidth=1.4;
-      ctx.beginPath();
-      if(wd[0]){ctx.moveTo(x1,y1-TS*0.5-wd[1]);ctx.lineTo(x1,y1);}
-      else {ctx.moveTo(sx,sy+TS);ctx.lineTo(sx+TS,sy+TS);}
-      ctx.stroke();
-    }
-  }
+  /* 岸边湿带：整格刷渐变会留下直角方块，已由地形的沙滩渐变自然过渡，这里不再画 */
 
   if(t===T_GRASS){
     if(isTall(tx,ty)){
@@ -972,16 +1057,16 @@ function drawTileDeco(sx,sy,tx,ty,t){
       ctx.beginPath();ctx.arc(sx+12+h*14,sy+14+h2*12,2.4,0.6,3.6);ctx.stroke();
     }
   } else if(t===T_WATER){
-    const tb=nowMs*0.0009;
-    for(let k=0;k<3;k++){
-      const ph=tb+k*1.7+tx*0.32+ty*0.21;
-      const wy=sy+7+k*9+Math.sin(ph)*1.6;
-      ctx.strokeStyle='rgba(186,226,240,'+(0.09+0.09*Math.abs(Math.sin(ph))).toFixed(3)+')';
-      ctx.lineWidth=1.2;
+    const tb=nowMs*0.0007;
+    /* 浪纹稀疏：约三成格子才有一道，长一些、淡一些，别织成布 */
+    if(h<0.34){
+      const ph=tb+tx*0.28+ty*0.17+h*6;
+      const wy=sy+10+h2*12+Math.sin(ph)*1.4;
+      ctx.strokeStyle='rgba(198,232,244,'+(0.06+0.07*Math.abs(Math.sin(ph))).toFixed(3)+')';
+      ctx.lineWidth=1.4;
       ctx.beginPath();
-      ctx.moveTo(sx+3,wy);
-      ctx.quadraticCurveTo(sx+11,wy-1.6,sx+20,wy);
-      ctx.quadraticCurveTo(sx+27,wy+1.4,sx+30,wy-0.4);
+      ctx.moveTo(sx-2,wy);
+      ctx.quadraticCurveTo(sx+14,wy-2.2,sx+TS+2,wy+0.6);
       ctx.stroke();
     }
     if(h>0.62){
@@ -989,13 +1074,23 @@ function drawTileDeco(sx,sy,tx,ty,t){
       ctx.fillStyle='rgba(236,250,255,'+(0.18*tw).toFixed(3)+')';
       ctx.fillRect(sx+6+h*18,sy+8+h2*14,2.2,1.1);
     }
-    if(nearLand(tx,ty)){
-      ctx.strokeStyle='rgba(232,246,250,.30)';ctx.lineWidth=1.6;
-      const off=Math.sin(nowMs*0.0016+tx)*0.9;
-      ctx.beginPath();
-      ctx.moveTo(sx+2,sy+TS-2+off);
-      ctx.quadraticCurveTo(sx+16,sy+TS-4.5+off,sx+TS-2,sy+TS-2+off);
-      ctx.stroke();
+    if(nearLand(tx,ty)&&h3>0.45){
+      let sd=null;
+      for(let k=0;k<4;k++){
+        const nx=tx+NB4[k][0],ny=ty+NB4[k][1];
+        if(nx<0||ny<0||nx>=MAPW||ny>=MAPH)continue;
+        if(terr(nx,ny)!==T_WATER&&terr(nx,ny)!==T_PEAK){sd=NB4[k];break;}
+      }
+      if(sd){
+        const off=Math.sin(nowMs*0.0016+tx)*0.9;
+        ctx.strokeStyle='rgba(232,246,250,.20)';ctx.lineWidth=1.2;
+        ctx.beginPath();
+        if(sd[0]===1){ ctx.moveTo(sx+TS-2,sy+2); ctx.quadraticCurveTo(sx+TS-4,sy+16,sx+TS-2,sy+TS-2); }
+        else if(sd[0]===-1){ ctx.moveTo(sx+2,sy+2); ctx.quadraticCurveTo(sx+4,sy+16,sx+2,sy+TS-2); }
+        else if(sd[1]===1){ ctx.moveTo(sx+2,sy+TS-2+off); ctx.quadraticCurveTo(sx+16,sy+TS-4.5+off,sx+TS-2,sy+TS-2+off); }
+        else { ctx.moveTo(sx+2,sy+2+off); ctx.quadraticCurveTo(sx+16,sy+4.5+off,sx+TS-2,sy+2+off); }
+        ctx.stroke();
+      }
     }
   } else if(t===T_PEAK){
     const r1=rnd2(tx,ty,31), r2=rnd2(tx,ty,57), r3=rnd2(tx,ty,73);
@@ -1450,11 +1545,14 @@ function makeTexture(){
   const tc=document.createElement('canvas');
   tc.width=tc.height=128;
   const g=tc.getContext('2d');
-  for(let i=0;i<3200;i++){
+  /* 颗粒贴图必须首尾相接：原来点在 128 边界被切断，
+     平铺后每 128 世界像素就出现一道方块接缝，整屏看着像蒙了一层玻璃方块。
+     这里把每个点同时画在九宫格位置上，边界就无缝了。 */
+  for(let i=0;i<2600;i++){
     const x=Math.random()*128, y=Math.random()*128;
-    const a=Math.random()*0.055;
-    g.fillStyle=Math.random()<0.5?'rgba(0,0,0,'+a.toFixed(3)+')':'rgba(255,252,235,'+(a*0.75).toFixed(3)+')';
-    g.fillRect(x,y,1,1);
+    const a=Math.random()*0.040;
+    g.fillStyle=Math.random()<0.5?'rgba(0,0,0,'+a.toFixed(3)+')':'rgba(255,252,235,'+(a*0.7).toFixed(3)+')';
+    for(let ox=-128;ox<=128;ox+=128)for(let oy=-128;oy<=128;oy+=128) g.fillRect(x+ox,y+oy,1,1);
   }
   texPat=ctx.createPattern(tc,'repeat');
 }
@@ -1468,11 +1566,21 @@ function getChunk(cx,cy){
   c=document.createElement('canvas');
   c.width=CHT*TS;c.height=CHT*TS;
   const g=c.getContext('2d');
+  g.imageSmoothingEnabled=true; g.imageSmoothingQuality='high';
+  g.drawImage(paintChunkPixels(cx,cy),0,0,CHT*TS,CHT*TS);
+  /* 水光/浪纹仍在区块上矢量补画，保持活的细节 */
   for(let ty=cy*CHT;ty<cy*CHT+CHT;ty++){
     for(let tx=cx*CHT;tx<cx*CHT+CHT;tx++){
       if(tx<0||ty<0||tx>=MAPW||ty>=MAPH) continue;
       const t=terr(tx,ty);
-      drawTileBase(tx*TS-cx*CHT*TS,ty*TS-cy*CHT*TS,tx,ty,t,g);
+      if(t!==T_WATER) continue;
+      const sx=tx*TS-cx*CHT*TS, sy=ty*TS-cy*CHT*TS;
+      if(rnd2(tx,ty,61)>0.55){
+        const wy2=sy+(0.3+rnd2(tx,ty,92)*0.4)*TS, wx2=sx+rnd2(tx,ty,93)*TS*0.5;
+        g.strokeStyle='rgba(214,238,246,'+(0.05+0.04*rnd2(tx,ty,99)).toFixed(3)+')';
+        g.lineWidth=1.2;
+        g.beginPath(); g.moveTo(wx2,wy2); g.lineTo(wx2+TS*0.38,wy2); g.stroke();
+      }
     }
   }
   chunkMap.set(key,c);
@@ -1483,7 +1591,8 @@ function getChunk(cx,cy){
 function drawWorld(){
   const x0=Math.floor(cam.x/TS)-1, x1=Math.floor((cam.x+vwW)/TS)+1;
   const y0=Math.floor(cam.y/TS)-1, y1=Math.floor((cam.y+vhW)/TS)+1;
-  ctx.imageSmoothingEnabled=false;
+  ctx.imageSmoothingEnabled=true;          /* 地形已经是连续渐变，缩放时开平滑才不会出现区块接缝 */
+  ctx.imageSmoothingQuality='high';
   const c0=Math.floor(x0/CHT), c1=Math.floor(x1/CHT);
   const r0=Math.floor(y0/CHT), r1=Math.floor(y1/CHT);
   for(let cy=r0;cy<=r1;cy++){
@@ -2116,23 +2225,49 @@ function buildTownFloor(){
   const g=c.getContext('2d');
   const rnd=mulberry32(SEED^0x70a7);
   const cx=TOWN_W/2, cy=TOWN_H/2;
-  /* 底色：外深内浅 */
-  const bg=g.createRadialGradient(cx,cy,80,cx,cy,TOWN_W*0.64);
-  bg.addColorStop(0,'#b3a992');bg.addColorStop(1,'#948a75');
+  /* 底色：外深内浅，反差收一点，别一眼看出一个亮圈 */
+  const bg=g.createRadialGradient(cx,cy,90,cx,cy,TOWN_W*0.70);
+  bg.addColorStop(0,'#ada389');bg.addColorStop(0.55,'#a1977e');bg.addColorStop(1,'#8d8471');
   g.fillStyle=bg;g.fillRect(0,0,TOWN_W,TOWN_H);
-  /* 方砖 */
-  const SL=40;
-  for(let y=0;y<TOWN_H;y+=SL){
-    const off=((y/SL)|0)%2?SL/2:0;
-    for(let x=-SL;x<TOWN_W;x+=SL){
-      const px=x+off, v=rnd();
-      g.fillStyle='rgba('+(v<0.5?'252,246,228':'84,76,60')+','+(0.02+rnd()*0.065).toFixed(3)+')';
-      g.fillRect(px,y,SL,SL);
-      g.fillStyle='rgba(70,62,48,.22)';
-      g.fillRect(px,y+SL-2,SL,2);g.fillRect(px+SL-2,y,2,SL);
-      g.fillStyle='rgba(255,250,236,.12)';
-      g.fillRect(px,y,SL,1.5);g.fillRect(px,y,1.5,SL);
+
+  /* 旧石板：大小不一、错缝铺开。
+     原来是 40px 一条死线的正交砖墙，格子感太重；
+     现在每块石头有自己的宽窄和明暗，缝做成带弧度的细线。 */
+  g.save();
+  g.filter='blur(0.6px)';
+  let y=0, row=0;
+  while(y<TOWN_H+60){
+    const hgt=34+rnd()*30;
+    let x=-40+ (row%2? -18-rnd()*16 : 0);
+    while(x<TOWN_W+60){
+      const wid=46+rnd()*46;
+      const v=rnd();
+      const tone=v<0.24?'rgba(252,247,232,.055)':(v<0.5?'rgba(96,86,68,.075)':'rgba(232,222,198,.030)');
+      g.fillStyle=tone;
+      g.fillRect(x+1.5,y+1.5,wid-3,hgt-3);
+      /* 石缝：淡而软，只有下沿和右沿一点点暗，不再是硬网格 */
+      g.strokeStyle='rgba(84,74,58,.085)';
+      g.lineWidth=1.1;
+      g.beginPath();
+      g.moveTo(x+1.5,y+1);
+      g.lineTo(x+wid-2,y+1+rnd()*1.6);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(x+wid-1.5,y+2);
+      g.lineTo(x+wid-2.2+rnd()*1.4,y+hgt-2);
+      g.stroke();
+      x+=wid;
     }
+    y+=hgt; row++;
+  }
+  g.restore();
+  /* 石面高光：零星几块，模拟磨亮的老石 */
+  for(let i=0;i<26;i++){
+    const x=rnd()*TOWN_W,y=rnd()*TOWN_H,w=30+rnd()*60,h=20+rnd()*34;
+    const lg=g.createLinearGradient(x,y,x+w,y+h);
+    lg.addColorStop(0,'rgba(255,250,236,.05)');
+    lg.addColorStop(1,'rgba(255,250,236,0)');
+    g.fillStyle=lg;g.fillRect(x,y,w,h);
   }
   /* 砂砾 */
   for(let i=0;i<5200;i++){
@@ -2190,7 +2325,7 @@ function buildTownFloor(){
   g.strokeStyle='rgba(60,54,42,.55)';g.lineWidth=3;
   g.beginPath();g.arc(cx,cy,r2,0,7);g.stroke();
   /* 四边化进草地 */
-  const fade=58;
+  const fade=110;
   g.globalCompositeOperation='destination-out';
   const strips=[[0,0,TOWN_W,fade,0,0,0,fade],[0,TOWN_H-fade,TOWN_W,fade,0,TOWN_H,0,TOWN_H-fade],
                 [0,0,fade,TOWN_H,0,0,fade,0],[TOWN_W-fade,0,fade,TOWN_H,TOWN_W,0,TOWN_W-fade,0]];
@@ -2404,6 +2539,7 @@ function buildNpcs(){
         npcs.push({n:def.n,role:def.role,lines:def.lines,gift:def.gift,
           x:x,y:y,home:poi,ph:Math.random()*7,dir:Math.random()<0.5?1:-1,giftDay:0,
           tx:null,ty:null,wt:Math.random()*3,mv:false,
+          roam:150+Math.random()*140,spd:30+Math.random()*11,
           img:bakeNpc(def.robe,def.robe2,def.hair,def.sash)});
         placed=true;break;
       }
@@ -2446,28 +2582,72 @@ function drawNpcs(now){
   }
 }
 
+function npcOk(x,y){
+  return passableAt(x,y)&&passableAt(x,y-6)&&!bldBlockAt(x,y)&&!bldBlockAt(x,y-12);
+}
 function updateNpcs(dt){
+  const hour=(st.timeMin/60)%24;
+  const night=(hour>=20.5||hour<5.2);
+  const TCX=TOWN_PX+TOWN_W/2, TCY=TOWN_PY+TOWN_H/2;
   for(const n of npcs){
+    if(n.roam==null){n.roam=150+Math.random()*140;n.spd=30+Math.random()*11;}
+    const hx=n.home?n.home.x:n.x, hy=n.home?n.home.y:n.y;
+    /* 玩家走到跟前：停下脚步，侧身相让，面朝玩家 */
+    const pd=Math.hypot(p.x-n.x,p.y-n.y);
+    if(!inside&&pd<30){
+      n.mv=false;n.tx=null;n.wt=Math.max(n.wt,0.8);
+      n.dir=(p.x>=n.x)?1:-1;
+      continue;
+    }
     n.wt-=dt;
-    if(n.wt<=0){
-      n.wt=2.6+Math.random()*4.2;
-      if(Math.random()<0.45){ n.tx=null; n.mv=false; continue; }
-      const a=Math.random()*Math.PI*2, dd=16+Math.random()*44;
-      const tx=(n.home?n.home.x:n.x)+Math.cos(a)*dd;
-      const ty=(n.home?n.home.y:n.y)+Math.sin(a)*dd+8;
-      if(passableAt(tx,ty)&&passableAt(tx,ty-6)){n.tx=tx;n.ty=ty;}
+    if(night){
+      /* 入夜各自归家，在檐下歇息 */
+      const hd=Math.hypot(n.x-hx,n.y-hy);
+      if(hd>46){
+        if(n.tx==null||n.wt<=0){
+          n.tx=hx+Math.cos(n.ph)*24; n.ty=hy+30+Math.sin(n.ph)*8; n.wt=4;
+        }
+      } else if(n.wt<=0){ n.tx=null;n.mv=false;n.wt=3+Math.random()*3; }
+    } else if(n.wt<=0){
+      n.wt=2.0+Math.random()*3.2;
+      if(Math.random()<0.20){ n.tx=null; n.mv=false; continue; }
+      /* 白日四处走动：镇上偏爱沿街串巷，野外以家为心巡游 */
+      let done=false;
+      for(let a=0;a<16&&!done;a++){
+        let tx,ty;
+        if(n.home&&inTownAt(hx,hy)&&Math.random()<0.62){
+          const ang=Math.random()*Math.PI*2, dd=40+Math.random()*(TOWN_R*TS*0.72);
+          tx=TCX+Math.cos(ang)*dd; ty=TCY+Math.sin(ang)*dd;
+        } else {
+          const ang=Math.random()*Math.PI*2, dd=50+Math.random()*n.roam;
+          tx=hx+Math.cos(ang)*dd; ty=hy+Math.sin(ang)*dd+10;
+        }
+        if(!npcOk(tx,ty))continue;
+        if(npcs.some(q=>q!==n&&Math.hypot(q.x-tx,q.y-ty)<26))continue;
+        n.tx=tx;n.ty=ty;done=true;
+      }
     }
     if(n.tx!=null){
       const dx=n.tx-n.x, dy=n.ty-n.y, dd=Math.hypot(dx,dy);
-      if(dd>3){
-        const step=Math.min(dd,23*dt);
-        const nx=n.x+dx/dd*step, ny=n.y+dy/dd*step;
-        if(passableAt(nx,ny)&&passableAt(nx,ny-6)){
-          n.x=nx;n.y=ny;n.mv=true;
-          if(Math.abs(dx)>1.2)n.dir=dx>0?1:-1;
-        } else { n.tx=null; n.mv=false; }
+      if(dd>4){
+        const spd=(night?0.72:1)*(n.spd||32);
+        const step=Math.min(dd,spd*dt);
+        let mx=dx/dd*step, my=dy/dd*step;
+        /* 擦肩避让：旁边有人就错开半步 */
+        for(const q of npcs){
+          if(q===n)continue;
+          const qd=Math.hypot(q.x-n.x,q.y-n.y);
+          if(qd<20&&qd>0.01){ mx+=(n.x-q.x)/qd*step*0.7; my+=(n.y-q.y)/qd*step*0.7; }
+        }
+        const nx=n.x+mx, ny=n.y+my;
+        let moved=false;
+        if(npcOk(nx,ny)){n.x=nx;n.y=ny;moved=true;}
+        else if(npcOk(nx,n.y)){n.x=nx;moved=true;}
+        else if(npcOk(n.x,ny)){n.y=ny;moved=true;}
+        if(moved){n.mv=true;if(Math.abs(dx)>1.2)n.dir=dx>0?1:-1;}
+        else {n.tx=null;n.mv=false;n.wt=Math.min(n.wt,0.4);}
       } else { n.tx=null; n.mv=false; }
-    }
+    } else n.mv=false;
   }
 }
 
@@ -2592,10 +2772,11 @@ function buildMini(){
     d[i]=clamp(c[0]+n,0,255);d[i+1]=clamp(c[1]+n,0,255);d[i+2]=clamp(c[2]+n,0,255);d[i+3]=255;
   }
   mc.putImageData(img,0,0);
-  fctx.fillStyle='rgba(9,14,18,.94)';fctx.fillRect(0,0,MAPW,MAPH);
+  /* 迷雾别压成一块黑板：留一点透，山海图未走过的地方也看得出水势山形 */
+  fctx.fillStyle='rgba(9,14,18,.62)';fctx.fillRect(0,0,MAPW,MAPH);
 }
 function revealAround(tx,ty){
-  const R=12;
+  const R=16;
   for(let y=ty-R;y<=ty+R;y++){
     for(let x=tx-R;x<=tx+R;x++){
       if(x<0||y<0||x>=MAPW||y>=MAPH) continue;
@@ -3654,15 +3835,48 @@ if(el.hotBar){
     if(!s||!fight) return;
     e.preventDefault(); e.stopPropagation();
     const i=s.dataset.i;
-    if(i==='a'){ armSlot(-1); return; }
-    armSlot(+i); castSlot(+i);
+    if(i==='a'){ ringT=performance.now(); armSlot(-1); return; }
+    ringT=performance.now(); armSlot(+i); castSlot(+i);
   });
 }
-/* 点画布：左右键都放「当前动作」，斩击只是其中可选项 */
+/* 点画布：左键点地走位（MOBA 手感），右键放「当前动作」，斩击是其中可选项 */
 let armed=0;
 const ARM_MELEE=-1;
+/* 点击移动：nav 是脚下的目标点，键盘/摇杆一碰就让位 */
+let nav=null, navT=0, navStuck=0;
+let ringT=0;                 /* 选诀后让术程圈亮一下，像 MOBA 按技能那样 */
+let pendCast=-1, pendT=0;    /* 右键点了够不着的妖：先趋近，进圈自动出手 */
+let hoverMob=null;
+const mouseW={x:0,y:0,inCvs:false};
+function screenToWorld(cx,cy){
+  const r=cvs.getBoundingClientRect();
+  return {x:(cx-r.left)/Z+cam.x, y:(cy-r.top)/Z+cam.y};
+}
+function setNav(cx,cy){
+  const w=screenToWorld(cx,cy);
+  nav={x:clamp(w.x,TS,MAPW*TS-TS), y:clamp(w.y,TS,MAPH*TS-TS)};
+  navT=performance.now(); navStuck=0;
+}
 function doArmed(){
-  if(!fight) return;
+  if(!fight||fight.over) return;
+  const m=fight.mob;
+  /* 够不着就先走过去，进了射程自动出手（MOBA 的攻击移动） */
+  if(m&&!m.dead){
+    if(armed===ARM_MELEE){
+      if(Math.hypot(m.x-p.x,m.y-p.y)>FIGHT_RANGE*0.86){
+        pendCast=ARM_MELEE; pendT=performance.now();
+        nav={x:m.x,y:m.y}; navT=performance.now(); navStuck=0;
+        toast('趋近 · 近身斩击'); return;
+      }
+    } else {
+      const sp=hotList()[armed];
+      if(sp&&Math.hypot(m.x-p.x,m.y-p.y)>(sp.rng||440)*0.88){
+        pendCast=armed; pendT=performance.now();
+        nav={x:m.x,y:m.y}; navT=performance.now(); navStuck=0;
+        toast('趋近 · '+sp.n); return;
+      }
+    }
+  }
   if(armed===ARM_MELEE) dualAttack(); else castSlot(armed);
 }
 function armSlot(i){
@@ -3677,21 +3891,39 @@ function armSlot(i){
 cvs.addEventListener('contextmenu',function(e){ e.preventDefault(); });
 cvs.addEventListener('pointerdown',function(e){
   if(!running) return;
-  /* 触屏：点屏即挥剑（没有右键） */
+  /* 触屏没有右键：点地就走位，出招交给下方技能条 */
   if(e.pointerType==='touch'){
-    doArmed();
+    if(!uiOpen) setNav(e.clientX,e.clientY);
     return;
   }
   if(e.button===2){
     e.preventDefault();
+    if(inside) return;
     if(uiOpen&&!fight) return;
     if(fight) doArmed(); else strikeNear();
     return;
   }
   if(e.button===0){
-    doArmed();
+    if(uiOpen) return;
+    pendCast=-1;                 /* 自己点地就取消自动趋近 */
+    setNav(e.clientX,e.clientY);
   }
 });
+/* 光标跟着鼠标走：指到妖身上变准星，群攻先把覆盖圈亮出来 */
+cvs.addEventListener('pointermove',function(e){
+  if(e.pointerType==='touch') return;
+  const w=screenToWorld(e.clientX,e.clientY);
+  mouseW.x=w.x; mouseW.y=w.y; mouseW.inCvs=true;
+  let hm=null, bd=34;
+  for(const m of mobs){
+    if(m.dead) continue;
+    const d=Math.hypot(m.x-w.x,(m.y-14)-w.y);
+    if(d<bd){ bd=d; hm=m; }
+  }
+  hoverMob=hm;
+  cvs.style.cursor=hm?'crosshair':'';
+});
+cvs.addEventListener('pointerleave',function(){ mouseW.inCvs=false; hoverMob=null; cvs.style.cursor=''; });
 
 function openPoi(poi){
   const def=POI_DEF[poi.kind];
@@ -3820,6 +4052,843 @@ function openPoi(poi){
   }
 }
 
+
+
+/* ============ 室内：推门进屋，出门回山 ============ */
+let inside=null;
+
+function poiFirst(){
+  if(!nearPoi)return false;
+  if(!nearNpc)return true;
+  return Math.hypot(nearPoi.x-p.x,nearPoi.y-p.y)<=Math.hypot(nearNpc.x-p.x,nearNpc.y-p.y);
+}
+function enterPoi(poi){
+  if(fight){ toast('缠斗之中，无暇他顾'); return; }
+  if(poi.kind==='sect'||poi.kind==='market'||poi.kind==='cave') enterInside(poi);
+  else openPoi(poi);
+}
+
+function enterInside(poi){
+  if(st.flying) return;
+  closePanel();
+  inside=buildInside(poi);
+  document.querySelector('.mini-wrap').style.visibility='hidden';
+  p.x=inside.W/2; p.y=inside.H-88;
+  st.dir='up'; nav=null; pendCast=-1; moving=false; hoverMob=null;
+  insideCam();
+  el.hint.classList.remove('on');
+  toast('入 · '+poi.name);
+  addLog('你推门进了'+poi.name+'。');
+  SFX.ui();
+}
+
+function exitInside(){
+  const R=inside; if(!R)return;
+  inside=null;
+  document.querySelector('.mini-wrap').style.visibility='';
+  p.x=R.outX; p.y=R.outY;
+  nav=null; moving=false; st.dir='down';
+  cam.x=clamp(p.x-vwW/2,0,Math.max(0,MAPW*TS-vwW));
+  cam.y=clamp(p.y-vhW/2,0,Math.max(0,MAPH*TS-vhW));
+  el.hint.classList.remove('on');
+  toast('走出 '+R.poi.name);
+  SFX.ui();
+}
+
+/* 屋内陈设：积木式小道具 */
+function _futon(g,x,y){
+  g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.ellipse(x,y+7,17,6,0,0,7);g.fill();
+  g.fillStyle='#8a6f4c';g.beginPath();g.ellipse(x,y,16,9,0,0,7);g.fill();
+  g.fillStyle='#a0865c';g.beginPath();g.ellipse(x,y-2,14,7,0,0,7);g.fill();
+  g.strokeStyle='rgba(60,44,26,.5)';g.lineWidth=1;
+  g.beginPath();g.ellipse(x,y-2,9,4,0,0,7);g.stroke();
+}
+function _shelf(g,x,y,w,h,rnd,stone){
+  g.fillStyle=stone?'#4c4f52':'#4a3826';g.fillRect(x-3,y-4,w+6,h+8);
+  g.fillStyle=stone?'#5c6063':'#5d4730';g.fillRect(x,y,w,h);
+  const rows=Math.max(2,Math.floor(h/34));
+  for(let r=0;r<rows;r++){
+    const sy=y+6+r*(h-10)/rows, sh=(h-10)/rows-6;
+    g.fillStyle=stone?'#3f4245':'#3a2c1d';g.fillRect(x+3,sy,w-6,sh);
+    let bx=x+5;
+    while(bx<x+w-9){
+      const bw=4+rnd()*5, bh=sh*(0.62+rnd()*0.34);
+      if(stone){
+        g.fillStyle=['#7c8894','#93a0a8','#6d7a86','#a8b2b6'][Math.floor(rnd()*4)];
+        g.beginPath();g.ellipse(bx+bw/2,sy+sh-bh/2,bw/2+1,bh/2,0,0,7);g.fill();
+      } else {
+        g.fillStyle=['#8d4436','#7d5b34','#5f6b57','#6b5a7a','#9a8a5a','#4f6b7a'][Math.floor(rnd()*6)];
+        g.fillRect(bx,sy+sh-bh,bw,bh);
+        g.fillStyle='rgba(240,230,200,.35)';g.fillRect(bx,sy+sh-bh+2,bw,1.4);
+      }
+      bx+=bw+1.6;
+    }
+    g.fillStyle=stone?'#6a6e72':'#6d5539';g.fillRect(x+2,sy+sh,w-4,3);
+  }
+}
+function _table(g,x,y,w,h,cloth){
+  g.fillStyle='rgba(0,0,0,.28)';g.fillRect(x+3,y+h-2,w,8);
+  g.fillStyle='#3d2e1e';g.fillRect(x+4,y+h-2,5,12);g.fillRect(x+w-9,y+h-2,5,12);
+  g.fillStyle='#6b5136';g.fillRect(x,y,w,h);
+  g.fillStyle='#7d6140';g.fillRect(x,y,w,5);
+  if(cloth){
+    g.fillStyle=cloth;g.fillRect(x+w*0.2,y-2,w*0.6,h+8);
+    g.fillStyle='rgba(240,220,170,.5)';g.fillRect(x+w*0.2,y+h+3,w*0.6,2);
+  }
+  g.strokeStyle='rgba(30,20,10,.4)';g.lineWidth=1;g.strokeRect(x+0.5,y+0.5,w-1,h-1);
+}
+function _censer(g,x,y){
+  g.fillStyle='#3a3f45';g.beginPath();g.ellipse(x,y,9,5.5,0,0,7);g.fill();
+  g.fillStyle='#565d64';g.beginPath();g.ellipse(x,y-2,8,4.5,0,0,7);g.fill();
+  g.fillStyle='#2c3036';g.beginPath();g.ellipse(x,y-3,5.5,2.8,0,0,7);g.fill();
+  g.strokeStyle='rgba(200,205,210,.7)';g.lineWidth=1;
+  g.beginPath();g.moveTo(x-2,y-4);g.lineTo(x-3,y-12);g.moveTo(x+2,y-4);g.lineTo(x+3,y-14);g.stroke();
+}
+function _candle(g,x,y){
+  g.fillStyle='#8a7648';g.fillRect(x-4,y-2,8,3);
+  g.fillStyle='#e8dfc2';g.fillRect(x-1.6,y-12,3.2,10);
+}
+function _furnace(g,x,y,r){
+  r=r||22;
+  g.fillStyle='rgba(0,0,0,.3)';g.beginPath();g.ellipse(x,y+r*0.75,r*1.05,r*0.34,0,0,7);g.fill();
+  const gg=g.createLinearGradient(x-r,y-r,x+r,y+r);
+  gg.addColorStop(0,'#6a5a48');gg.addColorStop(0.5,'#493c30');gg.addColorStop(1,'#332a22');
+  g.fillStyle=gg;
+  g.beginPath();g.ellipse(x,y,r,r*0.92,0,0,7);g.fill();
+  g.fillStyle='#5d4f3e';g.beginPath();g.ellipse(x,y-r*0.72,r*0.62,r*0.3,0,0,7);g.fill();
+  g.fillStyle='#2a231c';g.beginPath();g.ellipse(x,y-r*0.76,r*0.44,r*0.2,0,0,7);g.fill();
+  g.fillStyle='#241d16';g.fillRect(x-r*0.42,y+r*0.28,r*0.84,r*0.4);
+  g.fillStyle='#e0873c';g.fillRect(x-r*0.3,y+r*0.34,r*0.6,r*0.24);
+  g.strokeStyle='#7c6a52';g.lineWidth=2;
+  g.beginPath();g.ellipse(x,y-r*0.1,r*1.02,r*0.9,0,Math.PI*1.08,Math.PI*1.92);g.stroke();
+}
+function _banner(g,x,y,w,h,txt,col){
+  g.fillStyle=col||'#7a3c34';g.fillRect(x,y,w,h);
+  g.fillStyle='rgba(0,0,0,.18)';g.fillRect(x,y+h-6,w,6);
+  g.strokeStyle='rgba(230,210,160,.55)';g.lineWidth=1;g.strokeRect(x+2.5,y+2.5,w-5,h-5);
+  g.fillStyle='#e8d9ae';g.font='400 '+(w*0.62)+'px "Noto Serif SC",serif';
+  g.textAlign='center';g.textBaseline='middle';
+  const chars=txt.split('');
+  for(let i=0;i<chars.length;i++)g.fillText(chars[i],x+w/2,y+h*(i+0.6)/(chars.length+0.4));
+  g.textAlign='left';g.textBaseline='alphabetic';
+}
+
+/* 室内小件 */
+function _pillar(g,x,y,h){
+  h=h||190;
+  g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.ellipse(x,y+4,17,6,0,0,7);g.fill();
+  const gr=g.createLinearGradient(x-10,0,x+10,0);
+  gr.addColorStop(0,'#463024');gr.addColorStop(.5,'#7a4a34');gr.addColorStop(1,'#3c2820');
+  g.fillStyle=gr;g.fillRect(x-9,y-h,18,h);
+  g.fillStyle='#8d4436';g.fillRect(x-11,y-h+10,22,10);
+  g.fillStyle='rgba(230,200,150,.28)';g.fillRect(x-11,y-h+18,22,2);
+  g.fillStyle='#5c4632';g.fillRect(x-13,y-8,26,10);
+  g.fillStyle='#6d5540';g.fillRect(x-16,y-2,32,6);
+}
+function _statue(g,x,y){
+  g.fillStyle='#46362a';g.fillRect(x-40,y-70,80,76);
+  g.fillStyle='#2c221a';g.fillRect(x-33,y-63,66,62);
+  g.strokeStyle='rgba(220,190,130,.35)';g.lineWidth=2;g.strokeRect(x-37,y-67,74,70);
+  const hg=g.createRadialGradient(x,y-42,2,x,y-42,26);
+  hg.addColorStop(0,'rgba(240,214,140,.5)');hg.addColorStop(1,'rgba(240,214,140,0)');
+  g.fillStyle=hg;g.beginPath();g.arc(x,y-42,26,0,7);g.fill();
+  g.fillStyle='#c0a468';
+  g.beginPath();g.ellipse(x,y-16,21,17,0,0,7);g.fill();
+  g.beginPath();g.ellipse(x,y-26,12,12,0,0,7);g.fill();
+  g.beginPath();g.arc(x,y-44,9.5,0,7);g.fill();
+  g.fillStyle='#a8894f';g.beginPath();g.ellipse(x,y-50,6,4,0,0,7);g.fill();
+  g.fillStyle='#8a6f3e';g.fillRect(x-24,y-2,48,6);
+}
+function _medCabinet(g,x,y,w,h,rnd){
+  g.fillStyle='#42311f';g.fillRect(x-3,y-4,w+6,h+8);
+  g.fillStyle='#5d4730';g.fillRect(x,y,w,h);
+  const cols=Math.max(2,Math.round(w/28)),rows=Math.max(2,Math.round(h/26));
+  const cw=w/cols,ch=h/rows;
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    const dx=x+c*cw,dy=y+r*ch;
+    g.fillStyle=(rnd()<0.12)?'#3c2c1c':'#6d5540';
+    g.fillRect(dx+1.5,dy+1.5,cw-3,ch-3);
+    g.strokeStyle='rgba(34,24,14,.6)';g.lineWidth=1;g.strokeRect(dx+1.5,dy+1.5,cw-3,ch-3);
+    g.fillStyle='#c8b06a';g.beginPath();g.arc(dx+cw/2,dy+ch/2,1.6,0,7);g.fill();
+    if(rnd()<0.3){g.fillStyle='rgba(232,216,170,.5)';g.fillRect(dx+cw/2-5,dy+3,10,3);}
+  }
+  g.fillStyle='#4a3826';g.fillRect(x-4,y-6,w+8,5);
+}
+function _teaSet(g,x,y){
+  for(const st of [[-34,0],[34,0],[0,-24],[0,26]]){
+    g.fillStyle='rgba(0,0,0,.22)';g.beginPath();g.ellipse(x+st[0],y+st[1]+5,10,4,0,0,7);g.fill();
+    g.fillStyle='#5d4730';g.beginPath();g.ellipse(x+st[0],y+st[1],9,5,0,0,7);g.fill();
+    g.fillStyle='#71573c';g.beginPath();g.ellipse(x+st[0],y+st[1]-2,8,4,0,0,7);g.fill();
+  }
+  g.fillStyle='rgba(0,0,0,.26)';g.fillRect(x-24,y+8,48,8);
+  g.fillStyle='#6b5136';g.fillRect(x-26,y-12,52,24);
+  g.fillStyle='#7d6140';g.fillRect(x-26,y-12,52,5);
+  g.strokeStyle='rgba(30,20,10,.4)';g.lineWidth=1;g.strokeRect(x-25.5,y-11.5,51,23);
+  g.fillStyle='#8d4436';g.beginPath();g.ellipse(x,y-4,6,5,0,0,7);g.fill();
+  g.fillStyle='#a85a44';g.fillRect(x-1.5,y-11,3,4);
+  g.strokeStyle='#8d4436';g.lineWidth=2;g.beginPath();g.moveTo(x+5,y-6);g.lineTo(x+10,y-9);g.stroke();
+  g.fillStyle='#e0d6ba';
+  g.beginPath();g.ellipse(x-14,y-2,3,2,0,0,7);g.fill();
+  g.beginPath();g.ellipse(x+14,y+2,3,2,0,0,7);g.fill();
+}
+function _crate(g,x,y,sz){
+  sz=sz||30;
+  g.fillStyle='rgba(0,0,0,.24)';g.fillRect(x+3,y+sz-2,sz,7);
+  g.fillStyle='#6d543a';g.fillRect(x,y,sz,sz);
+  g.fillStyle='#7d6144';g.fillRect(x,y,sz,5);
+  g.strokeStyle='#453322';g.lineWidth=2;g.strokeRect(x+1,y+1,sz-2,sz-2);
+  g.beginPath();g.moveTo(x+2,y+2);g.lineTo(x+sz-2,y+sz-2);g.moveTo(x+sz-2,y+2);g.lineTo(x+2,y+sz-2);g.stroke();
+}
+function _swordRack(g,x,y,w){
+  g.fillStyle='rgba(0,0,0,.25)';g.fillRect(x-4,y+46,w+8,7);
+  g.fillStyle='#4a3826';g.fillRect(x,y-46,6,96);g.fillRect(x+w-6,y-46,6,96);
+  g.fillStyle='#5d4730';g.fillRect(x-3,y-40,w+6,6);g.fillRect(x-3,y+18,w+6,6);
+  for(let i=0;i<3;i++){
+    const sx=x+14+i*(w-28)/2;
+    g.fillStyle='#c8ccd2';g.beginPath();
+    g.moveTo(sx-2.4,y-30);g.lineTo(sx+2.4,y-30);g.lineTo(sx+1,y+12);g.lineTo(sx-1,y+12);g.closePath();g.fill();
+    g.fillStyle='#e6e9ec';g.fillRect(sx-0.6,y-30,1.2,40);
+    g.fillStyle='#8a7648';g.fillRect(sx-6,y+12,12,3.4);
+    g.fillStyle='#5a3a2a';g.fillRect(sx-1.6,y+15,3.2,12);
+    g.fillStyle='#8d4436';g.fillRect(sx-1.6,y+27,3.2,6);
+  }
+}
+function _herbHang(g,x,y){
+  g.strokeStyle='rgba(40,30,20,.7)';g.lineWidth=1;
+  g.beginPath();g.moveTo(x,y-16);g.lineTo(x,y);g.stroke();
+  for(let i=0;i<3;i++){
+    const bx=x+(i-1)*7;
+    g.fillStyle=['#5f6b43','#6d7a4c','#55613c'][i];
+    g.beginPath();g.ellipse(bx,y+8,4,11,(i-1)*0.22,0,7);g.fill();
+    g.fillStyle='rgba(190,200,140,.35)';g.beginPath();g.ellipse(bx-1,y+4,1.4,6,(i-1)*0.22,0,7);g.fill();
+  }
+  g.fillStyle='#a8894f';g.fillRect(x-9,y-1,18,3);
+}
+function _taiji(g,x,y,r){
+  g.save();g.globalAlpha=0.5;
+  g.fillStyle='#d8c9a0';g.beginPath();g.arc(x,y,r,0,7);g.fill();
+  g.fillStyle='#7a3c34';
+  g.beginPath();g.arc(x,y,r,-Math.PI/2,Math.PI/2);g.fill();
+  g.beginPath();g.arc(x,y-r/2,r/2,0,7);g.fill();
+  g.fillStyle='#d8c9a0';g.beginPath();g.arc(x,y+r/2,r/2,0,7);g.fill();
+  g.fillStyle='#7a3c34';g.beginPath();g.arc(x,y-r/2,r*0.14,0,7);g.fill();
+  g.fillStyle='#d8c9a0';g.beginPath();g.arc(x,y+r/2,r*0.14,0,7);g.fill();
+  g.strokeStyle='#d8c9a0';g.lineWidth=2;g.beginPath();g.arc(x,y,r,0,7);g.stroke();
+  g.restore();
+}
+
+function insideCam(){
+  const R=inside;if(!R)return;
+  cam.x=(R.W<=vwW)?(R.W-vwW)/2:clamp(p.x-vwW/2,0,R.W-vwW);
+  cam.y=(R.H<=vhW)?(R.H-vhW)/2:clamp(p.y-vhW/2,0,R.H-vhW);
+}
+
+function buildInside(poi){
+  const kind=poi.kind, stone=(kind==='cave');
+  const nm=poi.name||'';
+  const theme = kind==='sect' ? (/剑/.test(nm)?'sword':'sect')
+              : kind==='market' ? (/茶/.test(nm)?'tea':(/药|丹/.test(nm)?'med':'market'))
+              : (/丹|药/.test(nm)?'dan':(/水|泉|溪/.test(nm)?'water':'cave'));
+  const W = kind==='sect'?780:(kind==='market'?740:720);
+  const H = kind==='sect'?520:(kind==='market'?480:470);
+  const WALL=26, TOP=56;
+  let seed=(Math.floor(poi.x)*7349+Math.floor(poi.y)*151)>>>0;
+  function rnd(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const g=cv.getContext('2d');
+  const R={poi:poi,kind:kind,theme:theme,W:W,H:H,img:cv,people:[],spots:[],blocks:[],lights:[],
+           outX:poi.x,outY:poi.y+42};
+
+  /* ---- 地面 ---- */
+  if(stone){
+    g.fillStyle='#4a4d4e';g.fillRect(0,0,W,H);
+    for(let i=0;i<200;i++){
+      const x=rnd()*W,y=rnd()*H,r=8+rnd()*24,v=56+rnd()*26;
+      g.fillStyle='rgba('+(v|0)+','+((v+4)|0)+','+((v+6)|0)+',.42)';
+      g.beginPath();g.moveTo(x+r,y);
+      for(let a=1;a<7;a++){const an=a/7*Math.PI*2;g.lineTo(x+Math.cos(an)*r*(0.7+rnd()*0.5),y+Math.sin(an)*r*(0.7+rnd()*0.5));}
+      g.closePath();g.fill();
+    }
+    g.fillStyle='rgba(120,128,128,.08)';g.fillRect(W/2-70,TOP,140,H-TOP);
+  } else {
+    g.fillStyle='#6b5138';g.fillRect(0,0,W,H);
+    for(let y=0;y<H;y+=22){
+      for(let x=-20;x<W;x+=86){
+        const off=(y/22%2)*43, sh=0.9+rnd()*0.25;
+        g.fillStyle='rgb('+(107*sh|0)+','+(81*sh|0)+','+(56*sh|0)+')';
+        g.fillRect(x+off,y,85,21);
+        g.strokeStyle='rgba(40,28,16,.28)';g.lineWidth=1;
+        for(let t=0;t<3;t++){
+          const gy=y+4+t*6+rnd()*2;
+          g.beginPath();g.moveTo(x+off+3,gy);g.bezierCurveTo(x+off+28,gy+1.5,x+off+55,gy-1.5,x+off+82,gy);g.stroke();
+        }
+      }
+      g.fillStyle='rgba(30,20,10,.35)';g.fillRect(0,y,W,1.2);
+    }
+  }
+
+  /* ---- 墙壁 ---- */
+  function wallGrad(x,y,w,h,c1,c2){
+    const gr=g.createLinearGradient(x,y,x,y+h);gr.addColorStop(0,c1);gr.addColorStop(1,c2);
+    g.fillStyle=gr;g.fillRect(x,y,w,h);
+  }
+  if(stone){
+    wallGrad(0,0,W,TOP,'#3a3e42','#54585c');
+    for(let i=0;i<34;i++){
+      const x=rnd()*W,y=rnd()*TOP*0.8,r=5+rnd()*13,v2=64+rnd()*32;
+      g.fillStyle='rgba('+(v2|0)+','+((v2+3)|0)+','+((v2+6)|0)+',.5)';
+      g.beginPath();g.ellipse(x,y,r,r*0.7,rnd(),0,7);g.fill();
+    }
+    for(let x=14;x<W;x+=26+rnd()*22){
+      const len=8+rnd()*20;
+      g.fillStyle='#5d6367';
+      g.beginPath();g.moveTo(x-5,TOP-14);g.lineTo(x+5,TOP-14);g.lineTo(x,TOP-14+len);g.closePath();g.fill();
+    }
+    wallGrad(0,TOP,WALL,H-TOP,'#43474b','#565a5e');
+    wallGrad(W-WALL,TOP,WALL,H-TOP,'#3e4246','#52565a');
+  } else {
+    wallGrad(0,0,W,TOP,'#7a6247','#8f7657');
+    for(const wx of [W*0.16,W*0.84]){
+      g.fillStyle='#4a3826';g.fillRect(wx-26,12,52,32);
+      g.fillStyle='rgba(238,220,170,.75)';g.fillRect(wx-22,16,44,24);
+      g.strokeStyle='#4a3826';g.lineWidth=2;
+      g.beginPath();g.moveTo(wx,16);g.lineTo(wx,40);g.moveTo(wx-22,28);g.lineTo(wx+22,28);g.stroke();
+    }
+    wallGrad(0,TOP,WALL,H-TOP,'#6b543c','#7d654a');
+    wallGrad(W-WALL,TOP,WALL,H-TOP,'#63503a','#776046');
+    g.fillStyle='rgba(40,28,16,.4)';
+    for(let y=TOP+16;y<H;y+=26){g.fillRect(2,y,WALL-4,1.4);g.fillRect(W-WALL+2,y,WALL-4,1.4);}
+  }
+  g.fillStyle=stone?'#33373a':'#4a3826';
+  g.fillRect(0,TOP-4,W,5);g.fillRect(WALL-4,TOP,4,H-TOP);g.fillRect(W-WALL,TOP,4,H-TOP);
+  /* 门与门垫 */
+  g.fillStyle=stone?'#3c4043':'#54402c';
+  g.fillRect(0,H-16,W/2-36,16);g.fillRect(W/2+36,H-16,W/2-36,16);
+  g.fillStyle=stone?'#2a2d30':'#3a2c1d';
+  g.fillRect(W/2-38,H-20,5,20);g.fillRect(W/2+33,H-20,5,20);
+  const dg=g.createLinearGradient(0,H-34,0,H);
+  dg.addColorStop(0,'#8fa3b0');dg.addColorStop(1,'#c8d4cd');
+  g.fillStyle=dg;g.fillRect(W/2-33,H-16,66,16);
+  g.fillStyle='rgba(255,244,210,.16)';
+  g.beginPath();g.moveTo(W/2-33,H-16);g.lineTo(W/2+33,H-16);g.lineTo(W/2+58,H-58);g.lineTo(W/2-58,H-58);g.closePath();g.fill();
+  g.fillStyle=stone?'#5c5348':'#7a3c34';g.fillRect(W/2-30,H-46,60,22);
+  g.strokeStyle='rgba(232,217,174,.5)';g.lineWidth=1.4;g.strokeRect(W/2-26,H-43,52,16);
+
+  /* ---- 人物常用 ---- */
+  function mkPerson(n,role,x,y,dir,lines,robe,robe2,hair,sash){
+    return {n:n,role:role,home:poi,gift:null,giftDay:0,x:x,y:y,dir:dir,ph:rnd()*7,mv:false,
+      lines:lines,img:bakeNpc(robe,robe2,hair,sash)};
+  }
+
+  /* ============ 宗门大殿 / 剑阁 ============ */
+  if(theme==='sect'||theme==='sword'){
+    _statue(g,W/2,TOP+18);
+    _table(g,W/2-110,TOP+42,220,30,'#5f6b57');
+    _censer(g,W/2,TOP+38);
+    _candle(g,W/2-80,TOP+40);_candle(g,W/2+80,TOP+40);
+    R.blocks.push({x:W/2-112,y:TOP+38,w:224,h:38});
+    R.lights.push({x:W/2-80,y:TOP+28,r:52,c:'255,196,110',f:1});
+    R.lights.push({x:W/2+80,y:TOP+28,r:52,c:'255,196,110',f:1});
+    R.lights.push({x:W/2,y:TOP-16,r:70,c:'240,214,140',f:0});
+    R.smoke={x:W/2,y:TOP+22};
+    /* 红毯与太极 */
+    g.fillStyle='#7a3c34';g.fillRect(W/2-66,TOP+104,132,H-TOP-196);
+    g.strokeStyle='rgba(232,217,174,.45)';g.lineWidth=2;g.strokeRect(W/2-58,TOP+112,116,H-TOP-212);
+    _taiji(g,W/2,H-158,46);
+    for(let r=0;r<3;r++){
+      _futon(g,W/2-34,TOP+146+r*44);_futon(g,W/2+34,TOP+146+r*44);
+    }
+    /* 两根楹柱 */
+    _pillar(g,W/2-236,TOP+300,196);_pillar(g,W/2+236,TOP+300,196);
+    R.blocks.push({x:W/2-252,y:TOP+284,w:32,h:28});
+    R.blocks.push({x:W/2+220,y:TOP+284,w:32,h:28});
+    /* 左书架，右书架或剑架 */
+    _shelf(g,WALL+10,TOP+30,52,220,rnd,false);
+    R.blocks.push({x:WALL+6,y:TOP+26,w:60,h:228});
+    let artSpot;
+    if(theme==='sword'){
+      _swordRack(g,W-WALL-96,TOP+96,80);
+      R.blocks.push({x:W-WALL-102,y:TOP+46,w:92,h:60});
+      artSpot={x:W-WALL-130,y:TOP+110,r:62,label:'于剑架前悟剑',fn:function(){
+        showPanel('剑阁 · 藏锋','架上三柄古剑','剑不出鞘，锋意已在。你伸手抚过剑脊，指尖微凉。',[
+          {t:'静心悟剑一个时辰',c:'修为小进',fn:function(){
+            passTime(60);gainXiuwei(Math.max(16,Math.round(nextNeed()*0.08)));
+            toast('剑意微明');closePanel();updateHUD();
+          }},
+          {t:'于阁中寻一卷功法',c:'两个时辰 · 随机功法',fn:function(){
+            passTime(120);if(!gainArt()){gainXiuwei(Math.max(20,Math.round(nextNeed()*0.1)));}
+            closePanel();updateHUD();
+          }},
+          {t:'收手',c:'',fn:closePanel}
+        ]);
+      }};
+    } else {
+      _shelf(g,W-WALL-62,TOP+30,52,220,rnd,false);
+      R.blocks.push({x:W-WALL-66,y:TOP+26,w:60,h:228});
+      artSpot={x:W-WALL-96,y:TOP+120,r:60,label:'于藏经阁翻检道藏',fn:function(){
+        showPanel('藏经阁 · 道藏','满架旧卷','架上道藏积着薄尘，偶有蠹鱼爬过。你随手抽出一册，纸页已黄。',[
+          {t:'静心翻阅一个时辰',c:'修为小进',fn:function(){
+            passTime(60);gainXiuwei(Math.max(16,Math.round(nextNeed()*0.08)));
+            toast('开卷有益');closePanel();updateHUD();
+          }},
+          {t:'于阁中寻一卷功法',c:'两个时辰 · 随机功法',fn:function(){
+            passTime(120);if(!gainArt()){gainXiuwei(Math.max(20,Math.round(nextNeed()*0.1)));}
+            closePanel();updateHUD();
+          }},
+          {t:'放回原处',c:'',fn:closePanel}
+        ]);
+      }};
+    }
+    R.spots.push(artSpot);
+    const keeper=mkPerson('执事长老',poi.name+' · 执事',W/2+176,TOP+72,-1,
+      ['藏经阁的卷子，认得字不算读，读进心里才算。','山中岁月长，急什么。把一口气调匀了，再谈修行。','要参悟就去阁里坐着，要丹药只管开口。'],
+      '#b9b2a0','#8d8674','#d8d4c8','#7a5f42');
+    const disciple=mkPerson('山门弟子',poi.name+' · 弟子',W-150,H-120,-1,
+      ['长老今儿心情好，你去求丹，多半不会落空。','我每日扫这院子，扫了三年，剑没学会，心气倒静了。','论道么？我虽浅薄，也愿陪道友说上两句。'],
+      '#a9b6ab','#7d8a80','#2b2620','#5f6b57');
+    R.people.push(keeper,disciple);
+    R.spots.push({x:keeper.x-14,y:keeper.y+18,r:70,label:'拜见执事长老',fn:function(){openPoi(poi);}});
+    R.spots.push({x:disciple.x,y:disciple.y,r:56,label:'与山门弟子论道',fn:function(){openTalk(disciple);}});
+  }
+
+  /* ============ 坊市 ============ */
+  else if(theme==='market'){
+    _banner(g,W/2-196,TOP-4,24,54,'丹','#8d4436');
+    _banner(g,W/2+172,TOP-4,24,54,'符','#4f6b7a');
+    _table(g,W/2-150,TOP+42,300,30,'#7d5b34');
+    for(let i=0;i<6;i++){
+      const bx=W/2-116+i*46;
+      g.fillStyle=['#8d4436','#5f6b57','#9a8a5a','#4f6b7a','#6b5a7a','#7d5b34'][i];
+      g.beginPath();g.ellipse(bx,TOP+36,7,9,0,0,7);g.fill();
+      g.fillStyle='rgba(240,230,200,.4)';g.fillRect(bx-2,TOP+26,4,3);
+    }
+    R.blocks.push({x:W/2-152,y:TOP+38,w:304,h:38});
+    _shelf(g,WALL+10,TOP+26,50,196,rnd,false);
+    _shelf(g,W-WALL-60,TOP+26,50,196,rnd,false);
+    R.blocks.push({x:WALL+6,y:TOP+22,w:58,h:204});
+    R.blocks.push({x:W-WALL-64,y:TOP+22,w:58,h:204});
+    _furnace(g,W-140,H-196,26);
+    R.blocks.push({x:W-168,y:H-224,w:56,h:60});
+    R.lights.push({x:W-140,y:H-184,r:76,c:'255,150,60',f:1});
+    _crate(g,74,H-170,32);_crate(g,112,H-142,28);_crate(g,70,H-132,26);
+    R.blocks.push({x:66,y:H-176,w:80,h:66});
+    R.lights.push({x:W/2-140,y:TOP+96,r:130,c:'255,206,130',f:0});
+    R.lights.push({x:W/2+140,y:TOP+96,r:130,c:'255,206,130',f:0});
+    const keeper=mkPerson('老祝',poi.name+' · 摊主',W/2,TOP+18,1,
+      ['瞧瞧，都是山里收来的正经货。','价钱好商量，就看道友会不会说话了。'],
+      '#c2a878','#96805a','#3a3226','#7d5b34');
+    const guest=mkPerson('行脚商','过路 · 客商',W/2-180,H-130,1,
+      ['这炉丹火候老了些，买丹药可得擦亮眼睛。','我从云溪来，走了六天，鞋底都磨穿了。','妖丹要趁新鲜卖，放久了，灵气就散了。'],
+      '#9c9686','#7b766a','#2b2620','#5c4a30');
+    R.people.push(keeper,guest);
+    R.spots.push({x:keeper.x,y:keeper.y+74,r:80,label:'与摊主交易',fn:function(){openPoi(poi);}});
+    R.spots.push({x:guest.x,y:guest.y,r:54,label:'与行脚商闲谈',fn:function(){openTalk(guest);}});
+    R.spots.push({x:W-140,y:H-158,r:52,label:'看看丹炉火候',fn:function(){
+      showPanel('丹炉 · 火候','炉中紫火未熄','炉盖缝里透出紫火，药香混着炭气。摊主这炉丹，约莫还要半个时辰才开。',[
+        {t:'借炉火调息片刻',c:'灵力全满',fn:function(){
+          st.mp=st.mpMax;passTime(30);toast('灵力充盈');closePanel();updateHUD();
+        }},
+        {t:'作罢',c:'',fn:closePanel}
+      ]);
+    }});
+  }
+
+  /* ============ 药铺 ============ */
+  else if(theme==='med'){
+    _banner(g,W/2-12,TOP-6,26,52,'药','#5f6b57');
+    _medCabinet(g,WALL+12,TOP+20,196,132,rnd);
+    R.blocks.push({x:WALL+8,y:TOP+16,w:204,h:140});
+    _table(g,W/2+10,TOP+42,220,30,'#5f6b57');
+    /* 药碾与药罐 */
+    g.fillStyle='#6a7076';g.beginPath();g.ellipse(W/2+70,TOP+36,14,6,0,0,7);g.fill();
+    g.fillStyle='#454b52';g.beginPath();g.ellipse(W/2+70,TOP+34,10,4,0,0,7);g.fill();
+    g.strokeStyle='#8a9096';g.lineWidth=2;g.beginPath();g.moveTo(W/2+70,TOP+34);g.lineTo(W/2+70,TOP+22);g.stroke();
+    g.fillStyle='#8d4436';g.beginPath();g.ellipse(W/2+150,TOP+34,8,10,0,0,7);g.fill();
+    g.fillStyle='#5f6b57';g.beginPath();g.ellipse(W/2+190,TOP+36,7,8,0,0,7);g.fill();
+    R.blocks.push({x:W/2+8,y:TOP+38,w:224,h:38});
+    for(const hx of [W*0.60,W*0.72,W*0.84])_herbHang(g,hx,TOP+18);
+    _furnace(g,W-130,H-200,24);
+    R.blocks.push({x:W-156,y:H-226,w:52,h:56});
+    R.lights.push({x:W-130,y:H-190,r:70,c:'255,150,60',f:1});
+    _crate(g,80,H-150,30);
+    R.blocks.push({x:76,y:H-156,w:38,h:42});
+    /* 堂中诊桌：戥子、药包、一坐枕 */
+    _table(g,W/2-210,TOP+212,120,30,null);
+    g.fillStyle='#d8cbaa';g.fillRect(W/2-196,TOP+206,26,16);
+    g.strokeStyle='rgba(90,70,40,.6)';g.lineWidth=1;g.strokeRect(W/2-196,TOP+206,26,16);
+    g.strokeStyle='#8a7648';g.lineWidth=1.6;
+    g.beginPath();g.moveTo(W/2-150,TOP+202);g.lineTo(W/2-126,TOP+202);g.stroke();
+    g.beginPath();g.moveTo(W/2-138,TOP+202);g.lineTo(W/2-138,TOP+210);g.stroke();
+    g.fillStyle='#8a7648';g.beginPath();g.ellipse(W/2-138,TOP+212,6,2.4,0,0,7);g.fill();
+    _futon(g,W/2-150,TOP+268);
+    R.blocks.push({x:W/2-212,y:TOP+208,w:124,h:36});
+    R.lights.push({x:W/2,y:TOP+110,r:150,c:'255,214,150',f:0});
+    const keeper=mkPerson('秦掌柜',poi.name+' · 掌柜',W/2+120,TOP+18,1,
+      ['药材都是今春新晒的，药性足。','看病抓药讲个对症，丹丸也一样，别贪多。'],
+      '#a9a08a','#7d7660','#3a3226','#5f6b57');
+    const guest=mkPerson('采药人','过路 · 药农',110,H-120,1,
+      ['三叶灵草喜阴，石缝里最是肥嫩。','前几日山里湿气重，采的草晒了三日才干。'],
+      '#9db59a','#71896f','#2a2a24','#b0895c');
+    R.people.push(keeper,guest);
+    R.spots.push({x:keeper.x,y:keeper.y+74,r:80,label:'与掌柜交易',fn:function(){openPoi(poi);}});
+    R.spots.push({x:guest.x,y:guest.y,r:54,label:'与采药人闲谈',fn:function(){openTalk(guest);}});
+    R.spots.push({x:WALL+230,y:TOP+86,r:62,label:'认一认柜中药材',fn:function(){
+      showPanel('药柜 · 百味','抽屉上贴着药名','当归、黄芪、三叶灵草……拉开抽屉，草药的苦香扑面而来。',[
+        {t:'抓一服三叶灵草',c:'8 灵石',dis:st.stones<8,fn:function(){
+          st.stones-=8;addItem('lingcao',1);toast('入囊 · 三叶灵草');closePanel();updateHUD();
+        }},
+        {t:'借药香静坐片刻',c:'气血全满',fn:function(){
+          st.hp=st.hpMax;passTime(30);toast('气血充盈');closePanel();updateHUD();
+        }},
+        {t:'合上抽屉',c:'',fn:closePanel}
+      ]);
+    }});
+    R.spots.push({x:W-130,y:H-162,r:50,label:'看看药炉',fn:function(){
+      showPanel('药炉 · 文火','炉上药汤微沸','药汤咕嘟作响，白汽带着苦味。掌柜说这炉是给人祛湿的，不许你偷喝。',[
+        {t:'借炉火调息片刻',c:'灵力全满',fn:function(){
+          st.mp=st.mpMax;passTime(30);toast('灵力充盈');closePanel();updateHUD();
+        }},
+        {t:'作罢',c:'',fn:closePanel}
+      ]);
+    }});
+  }
+
+  /* ============ 茶棚 ============ */
+  else if(theme==='tea'){
+    _banner(g,W/2-13,TOP-6,26,52,'茶','#5f6b57');
+    _table(g,WALL+22,TOP+36,160,28,'#5f6b57');
+    for(let i=0;i<4;i++){
+      g.fillStyle=['#5f6b57','#8d4436','#9a8a5a','#4f6b7a'][i];
+      g.beginPath();g.ellipse(WALL+48+i*34,TOP+30,6,8,0,0,7);g.fill();
+    }
+    R.blocks.push({x:WALL+20,y:TOP+32,w:164,h:34});
+    const tables=[[W/2+60,TOP+140],[W/2-140,TOP+240],[W/2+180,TOP+280]];
+    for(const tp of tables){
+      _teaSet(g,tp[0],tp[1]);
+      R.blocks.push({x:tp[0]-30,y:tp[1]-18,w:60,h:40});
+    }
+    _shelf(g,W-WALL-58,TOP+30,48,150,rnd,false);
+    R.blocks.push({x:W-WALL-62,y:TOP+26,w:56,h:158});
+    R.lights.push({x:W/2,y:TOP+120,r:170,c:'255,214,150',f:0});
+    R.lights.push({x:W/2+180,y:TOP+260,r:90,c:'255,206,130',f:0});
+    const keeper=mkPerson('秦九娘',poi.name+' · 掌柜',WALL+102,TOP+12,1,
+      ['山野粗茶，解不了渴，倒解得乏。','坐下喝一盏再走，赶路不急在这一时。'],
+      '#b8867a','#8f635c','#2b2620','#7a5f42');
+    const guest=mkPerson('歇脚客','过路 · 旅人',tables[1][0]+66,tables[1][1]+10,-1,
+      ['这茶第三泡才有味道，你急什么。','山下茶棚多是草棚，这家有顶有柱，已是难得。'],
+      '#9c9686','#7b766a','#2b2620','#5c4a30');
+    R.people.push(keeper,guest);
+    R.spots.push({x:keeper.x+20,y:keeper.y+66,r:70,label:'与掌柜交易',fn:function(){openPoi(poi);}});
+    R.spots.push({x:guest.x,y:guest.y,r:54,label:'与歇脚客闲谈',fn:function(){openTalk(guest);}});
+    R.spots.push({x:tables[0][0],y:tables[0][1]+40,r:56,label:'沏一壶山茶',fn:function(){
+      showPanel('茶桌 · 山泉粗茶','一壶三盏','茶叶是后山采的，水是石缝里引的。滚水一冲，青涩气先起，回甘在后。',[
+        {t:'坐下慢慢喝一盏',c:'体力灵力俱复 · 兽性 -5',fn:function(){
+          st.st=st.stMax;st.mp=st.mpMax;addBeast(-5);passTime(30);
+          toast('一盏回甘 · 乏意尽去');closePanel();updateHUD();
+        }},
+        {t:'起身赶路',c:'',fn:closePanel}
+      ]);
+    }});
+  }
+
+  /* ============ 丹房 ============ */
+  else if(theme==='dan'){
+    _furnace(g,W/2,TOP+150,38);
+    R.blocks.push({x:W/2-44,y:TOP+112,w:88,h:84});
+    R.lights.push({x:W/2,y:TOP+168,r:150,c:'255,150,60',f:1});
+    R.lights.push({x:W/2,y:TOP+60,r:80,c:'150,170,200',f:0});
+    _shelf(g,WALL+12,TOP+26,52,180,rnd,true);
+    R.blocks.push({x:WALL+8,y:TOP+22,w:60,h:188});
+    g.fillStyle='#5a6065';g.fillRect(W-WALL-116,TOP+36,92,44);
+    g.fillStyle='#6c7378';g.fillRect(W-WALL-116,TOP+36,92,8);
+    _censer(g,W-WALL-70,TOP+32);
+    R.blocks.push({x:W-WALL-120,y:TOP+32,w:100,h:52});
+    R.smoke={x:W-WALL-70,y:TOP+16};
+    _futon(g,W/2-90,TOP+290);_futon(g,W/2,TOP+300);_futon(g,W/2+90,TOP+290);
+    g.fillStyle='rgba(220,228,232,.5)';g.font='400 22px "Noto Serif SC",serif';
+    g.textAlign='center';g.fillText('丹',W/2,TOP-14);g.textAlign='left';
+    R.spots.push({x:W/2,y:TOP+300,r:56,label:'于蒲团打坐静修',fn:function(){openPoi(poi);}});
+    R.spots.push({x:W/2,y:TOP+220,r:60,label:'借丹炉之火调息',fn:function(){
+      showPanel('丹炉 · 真火','炉腹嗡嗡作响','这是前人留下的丹炉，炉壁被火炼得发乌。你把掌心贴在炉壁上，一股暖流顺臂而上。',[
+        {t:'借真火调息半个时辰',c:'灵力全满 · 修为小进',fn:function(){
+          st.mp=st.mpMax;passTime(30);gainXiuwei(Math.max(10,Math.round(nextNeed()*0.05)));
+          toast('灵力充盈');closePanel();updateHUD();
+        }},
+        {t:'收手',c:'',fn:closePanel}
+      ]);
+    }});
+    R.spots.push({x:W-WALL-70,y:TOP+104,r:52,label:'在石台前焚香凝神',fn:function(){
+      showPanel('石台 · 焚香','一线青烟','香是你随身带的普通线香，点着了，洞里便静下来。',[
+        {t:'凝神一个时辰',c:'兽性 -20 · 修为小进',fn:function(){
+          passTime(60);addBeast(-20);gainXiuwei(Math.max(14,Math.round(nextNeed()*0.07)));
+          toast('心神稍定');closePanel();updateHUD();
+        }},
+        {t:'起身',c:'',fn:closePanel}
+      ]);
+    }});
+  }
+
+  /* ============ 水洞天 ============ */
+  else if(theme==='water'){
+    const px=W/2-50,py=TOP+130,rx=152,ry=72;
+    /* 石砌池岸 */
+    g.fillStyle='#5d6367';g.beginPath();g.ellipse(px,py,rx+16,ry+13,0,0,7);g.fill();
+    g.fillStyle='#454b50';g.beginPath();g.ellipse(px,py,rx+8,ry+7,0,0,7);g.fill();
+    for(let i=0;i<26;i++){
+      const an=i/26*Math.PI*2,v=86+rnd()*30;
+      g.fillStyle='rgb('+(v|0)+','+((v+4)|0)+','+((v+8)|0)+')';
+      g.beginPath();g.ellipse(px+Math.cos(an)*(rx+12),py+Math.sin(an)*(ry+10),7+rnd()*4,5+rnd()*3,an,0,7);g.fill();
+    }
+    const wg=g.createRadialGradient(px,py,4,px,py,rx);
+    wg.addColorStop(0,'#2e6a72');wg.addColorStop(0.6,'#1f4a56');wg.addColorStop(1,'#16323e');
+    g.fillStyle=wg;g.beginPath();g.ellipse(px,py,rx,ry,0,0,7);g.fill();
+    R.pool={x:px,y:py,rx:rx,ry:ry};
+    R.blocks.push({x:px-rx*0.88,y:py-ry*0.78,w:rx*1.76,h:ry*1.56});
+    R.lights.push({x:px,y:py,r:170,c:'110,200,210',f:0});
+    _futon(g,W/2+180,TOP+170);_futon(g,W/2+180,TOP+220);
+    g.fillStyle='#5a6065';g.fillRect(WALL+18,TOP+36,88,42);
+    g.fillStyle='#6c7378';g.fillRect(WALL+18,TOP+36,88,8);
+    _censer(g,WALL+62,TOP+32);
+    R.blocks.push({x:WALL+16,y:TOP+32,w:92,h:50});
+    R.smoke={x:WALL+62,y:TOP+16};
+    _furnace(g,110,H-130,20);
+    R.blocks.push({x:88,y:H-154,w:46,h:50});
+    R.lights.push({x:110,y:H-122,r:80,c:'255,158,66',f:1});
+    g.fillStyle='rgba(200,224,230,.45)';g.font='400 22px "Noto Serif SC",serif';
+    g.textAlign='center';g.fillText('静',W/2-120,TOP-14);g.fillText('水',W/2+120,TOP-14);g.textAlign='left';
+    R.spots.push({x:W/2+180,y:TOP+196,r:60,label:'于蒲团打坐静修',fn:function(){openPoi(poi);}});
+    R.spots.push({x:px,y:py+ry+26,r:64,label:'掬一捧灵泉洗尘',fn:function(){
+      showPanel('池畔 · 灵泉','水凉而不寒','你俯身掬水，掌心一片清凉。水底的鹅卵石被冲刷得圆润，像一锅没煮熟的玉。',[
+        {t:'以泉水涤尘',c:'气血灵力全满',fn:function(){
+          st.hp=st.hpMax;st.mp=st.mpMax;st.st=st.stMax;passTime(30);
+          gainXiuwei(Math.max(8,Math.round(nextNeed()*0.04)));
+          toast('浊气尽去');closePanel();updateHUD();
+        }},
+        {t:'起身',c:'',fn:closePanel}
+      ]);
+    }});
+  }
+
+  /* ============ 寻常洞府 ============ */
+  else {
+    g.fillStyle='rgba(150,160,170,.07)';g.beginPath();g.ellipse(W/2,H/2,180,110,0,0,7);g.fill();
+    _futon(g,W/2,TOP+120);
+    _futon(g,W/2-64,TOP+176);_futon(g,W/2+64,TOP+176);
+    g.fillStyle='#5a6065';g.fillRect(WALL+18,TOP+36,88,44);
+    g.fillStyle='#6c7378';g.fillRect(WALL+18,TOP+36,88,8);
+    _censer(g,WALL+62,TOP+32);
+    R.blocks.push({x:WALL+16,y:TOP+32,w:92,h:52});
+    R.smoke={x:WALL+62,y:TOP+16};
+    g.fillStyle='rgba(220,228,232,.5)';g.font='400 22px "Noto Serif SC",serif';
+    g.textAlign='center';
+    g.fillText('静',W/2-110,TOP-14);g.fillText('坐',W/2+110,TOP-14);
+    g.textAlign='left';
+    _furnace(g,W-120,TOP+90,20);
+    R.blocks.push({x:W-144,y:TOP+66,w:50,h:50});
+    R.lights.push({x:W-120,y:TOP+100,r:90,c:'255,158,66',f:1});
+    _furnace(g,110,H-130,20);
+    R.blocks.push({x:88,y:H-154,w:46,h:50});
+    R.lights.push({x:110,y:H-122,r:90,c:'255,158,66',f:1});
+    R.lights.push({x:W/2,y:TOP+80,r:96,c:'150,170,200',f:0});
+    R.spots.push({x:W/2,y:TOP+120,r:56,label:'于蒲团打坐静修',fn:function(){openPoi(poi);}});
+    R.spots.push({x:WALL+62,y:TOP+104,r:52,label:'在石台前焚香凝神',fn:function(){
+      showPanel('石台 · 焚香','一线青烟','香是你随身带的普通线香，点着了，洞里便静下来。',[
+        {t:'凝神一个时辰',c:'兽性 -20 · 修为小进',fn:function(){
+          passTime(60);addBeast(-20);gainXiuwei(Math.max(14,Math.round(nextNeed()*0.07)));
+          toast('心神稍定');closePanel();updateHUD();
+        }},
+        {t:'起身',c:'',fn:closePanel}
+      ]);
+    }});
+  }
+
+  R.spots.push({x:W/2,y:H-38,r:40,label:'出门回山',fn:exitInside,door:true});
+  return R;
+}
+
+function insideStand(x,y){
+  const R=inside; if(!R)return false;
+  if(x<38||x>R.W-38||y<74||y>R.H-30)return false;
+  for(const b of R.blocks){
+    if(x>b.x-8&&x<b.x+b.w+8&&y>b.y-4&&y<b.y+b.h+10)return false;
+  }
+  return true;
+}
+
+function insideSpot(){
+  if(!inside)return null;
+  let best=null,bd=1e9;
+  for(const s of inside.spots){
+    const d=Math.hypot(s.x-p.x,s.y-p.y);
+    if(d<(s.r||56)&&d<bd){bd=d;best=s;}
+  }
+  return best;
+}
+function insideInteract(){
+  const s=insideSpot();
+  if(s){ SFX.ui(); s.fn(); }
+}
+
+function updateInside(dt){
+  const R=inside;
+  nearNpc=null;nearPoi=null;
+  let dx=0,dy=0;
+  if(keys['w']||keys['arrowup'])dy-=1;
+  if(keys['s']||keys['arrowdown'])dy+=1;
+  if(keys['a']||keys['arrowleft'])dx-=1;
+  if(keys['d']||keys['arrowright'])dx+=1;
+  if(touchActive&&(Math.abs(touchVec.x)>0.15||Math.abs(touchVec.y)>0.15)){dx=touchVec.x;dy=touchVec.y;}
+  let mag=Math.hypot(dx,dy);
+  if(nav){
+    if(mag>0.1)nav=null;
+    else{
+      const vx=nav.x-p.x,vy=nav.y-p.y,vd=Math.hypot(vx,vy);
+      if(vd<5)nav=null;
+      else{dx=vx/vd;dy=vy/vd;mag=1;}
+    }
+  }
+  sprinting=(!st.flying&&keys['shift']&&st.st>1&&mag>0.1);
+  const base=st.flying?flySpeed():118*(sprinting?1.5:1);
+  const px0=p.x,py0=p.y;
+  if(mag>0.1){
+    dx/=mag;dy/=mag;
+    const nx=p.x+dx*base*dt,ny=p.y+dy*base*dt;
+    if(insideStand(nx,p.y))p.x=nx;
+    if(insideStand(p.x,ny))p.y=ny;
+    moving=true;
+    walkPhase+=base*dt*0.055;
+    if(Math.abs(dx)>Math.abs(dy))st.dir=dx>0?'right':'left';
+    else st.dir=dy>0?'down':'up';
+    if(sprinting)st.st=Math.max(0,st.st-dt*10);else st.st=Math.min(st.stMax,st.st+dt*3.2);
+    dustAcc+=base*dt;
+    if(dustAcc>34){dustAcc=0;if(Math.random()<0.5)SFX.step();}
+  } else {
+    moving=false;
+    st.st=Math.min(st.stMax,st.st+dt*6.5);
+  }
+  if(nav&&mag>0.1){
+    if(Math.abs(p.x-px0)<0.02&&Math.abs(p.y-py0)<0.02)navStuck+=dt;else navStuck=0;
+    if(navStuck>0.3){nav=null;navStuck=0;}
+  }
+  if(st.flying){
+    st.mp=Math.max(0,st.mp-dt*(1.7+st.realm*0.05));
+    if(st.mp<=0){st.flying=false;toast('灵力枯竭 · 剑落');syncFlyUI();}
+  }
+  syncVitals();
+  st.mp=Math.min(st.mpMax,st.mp+dt*1.4);
+  if(!moving)st.hp=Math.min(st.hpMax,st.hp+dt*1.1);
+
+  insideCam();
+
+  /* 迈过门槛就出门 */
+  if(p.y>R.H-36&&Math.abs(p.x-R.W/2)<34){exitInside();return;}
+
+  const s=insideSpot();
+  if(s){
+    el.hint.classList.add('on');
+    el.hint.innerHTML='按 <kbd>E</kbd> '+s.label;
+  } else el.hint.classList.remove('on');
+  el.placeName.textContent=R.poi.name+' · 室内';
+  SFX.setWater(false);SFX.tick(dt);
+}
+
+function drawInside(t){
+  const R=inside;
+  ctx.fillStyle='#0a0908';
+  ctx.fillRect(cam.x-8,cam.y-8,vwW+16,vhW+16);
+  const rx=Math.round(-cam.x),ry=Math.round(-cam.y);
+  ctx.drawImage(R.img,rx,ry);
+  if(R.pool){
+    const px=R.pool.x-cam.x,py=R.pool.y-cam.y;
+    ctx.save();
+    ctx.beginPath();ctx.ellipse(px,py,R.pool.rx,R.pool.ry,0,0,7);ctx.clip();
+    for(let i=0;i<4;i++){
+      const ph=((t*0.00022+i*0.25)%1);
+      ctx.strokeStyle='rgba(160,225,225,'+(0.30*(1-ph)).toFixed(3)+')';
+      ctx.lineWidth=1.3;
+      ctx.beginPath();ctx.ellipse(px,py,R.pool.rx*ph,R.pool.ry*ph,0,0,7);ctx.stroke();
+    }
+    for(let i=0;i<5;i++){
+      const wx=px+Math.sin(t*0.0006+i*2.1)*R.pool.rx*0.6;
+      const wy=py+Math.cos(t*0.0004+i*1.7)*R.pool.ry*0.5;
+      ctx.strokeStyle='rgba(200,240,240,.20)';ctx.lineWidth=1.6;
+      ctx.beginPath();ctx.moveTo(wx-12,wy);ctx.quadraticCurveTo(wx,wy-3,wx+12,wy);ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* 可交互处的淡光圈 */
+  const spot=insideSpot();
+  if(spot){
+    const pu=0.5+0.5*Math.sin(t*0.004);
+    ctx.strokeStyle='rgba(240,222,170,'+(0.30+0.25*pu).toFixed(2)+')';
+    ctx.lineWidth=1.4;
+    ctx.beginPath();ctx.ellipse(spot.x-cam.x,spot.y-cam.y+4,20+pu*3,8+pu,0,0,7);ctx.stroke();
+  }
+
+  /* 屋里的人 */
+  for(const n of R.people){
+    const sx=n.x-cam.x,sy=n.y-cam.y;
+    const bob=Math.sin(t*0.0017+n.ph)*0.5;
+    const H=44,img=n.img,W=H*img.width/img.height;
+    ctx.save();ctx.translate(sx,sy+3+bob);
+    if(n.dir<0)ctx.scale(-1,1);
+    ctx.drawImage(img,-W/2,-H,W,H);ctx.restore();
+    const d=Math.hypot(p.x-n.x,p.y-n.y);
+    if(d<190){
+      ctx.font='10px "Noto Serif SC",serif';ctx.textAlign='center';
+      const tw=ctx.measureText(n.n).width;
+      ctx.fillStyle='rgba(10,9,7,.5)';ctx.fillRect(sx-tw/2-4,sy-H-17,tw+8,13);
+      ctx.fillStyle='rgba(238,226,192,.88)';ctx.fillText(n.n,sx,sy-H-7);
+      ctx.textAlign='left';
+    }
+  }
+
+  drawPlayer(t);
+  drawPlayerPlate(t);
+  drawNavGuide(t);
+
+  /* 香烟 */
+  if(R.smoke){
+    const sx=R.smoke.x-cam.x,sy=R.smoke.y-cam.y;
+    ctx.strokeStyle='rgba(210,214,220,.20)';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(sx,sy);
+    for(let i=1;i<=6;i++){
+      ctx.lineTo(sx+Math.sin(t*0.0012+i*0.9)*i*1.5,sy-i*6);
+    }
+    ctx.stroke();
+  }
+
+  /* 烛火 · 炉光 */
+  ctx.save();
+  ctx.globalCompositeOperation='lighter';
+  for(const L of R.lights){
+    const fl=L.f?(0.86+0.14*Math.sin(t*0.011+L.x)+0.06*Math.sin(t*0.037)):1;
+    const lx=L.x-cam.x,ly=L.y-cam.y;
+    const gr=ctx.createRadialGradient(lx,ly,2,lx,ly,L.r*fl);
+    gr.addColorStop(0,'rgba('+L.c+',.24)');
+    gr.addColorStop(0.5,'rgba('+L.c+',.06)');
+    gr.addColorStop(1,'rgba('+L.c+',0)');
+    ctx.fillStyle=gr;
+    ctx.beginPath();ctx.arc(lx,ly,L.r*fl,0,7);ctx.fill();
+    if(L.f){
+      ctx.fillStyle='rgba(255,226,160,.9)';
+      ctx.beginPath();ctx.ellipse(lx,ly-2,1.8,3.4+Math.sin(t*0.02+L.x)*0.8,0,0,7);ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  /* 门口山光 */
+  const dx0=R.W/2-cam.x,dy0=R.H-16-cam.y;
+  const dg=ctx.createLinearGradient(0,dy0-40,0,dy0);
+  dg.addColorStop(0,'rgba(220,232,220,0)');dg.addColorStop(1,'rgba(220,232,220,.14)');
+  ctx.fillStyle=dg;ctx.fillRect(dx0-56,dy0-40,112,40);
+
+  /* 屋内柔暗角 */
+  const vg=ctx.createRadialGradient(R.W/2-cam.x,R.H/2-cam.y,60,R.W/2-cam.x,R.H/2-cam.y,R.W*0.72);
+  vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(8,6,10,.34)');
+  ctx.fillStyle=vg;ctx.fillRect(cam.x-8,cam.y-8,vwW+16,vhW+16);
+}
 
 /* ============ 立绘 ============ */
 function drawMeFigure(g,cx,by,s,now,atk){
@@ -4288,11 +5357,15 @@ function regionAt(px,py){return [Math.floor(px/(TS*REG)),Math.floor(py/(TS*REG))
 function mobStats(rank,danger){
   const tier=mobTier(rank), k=1+(danger||0)*0.35;
   const a=Math.max(1,atkOf()), d=Math.max(0,defOf());
+  /* 境界差要算数：你比妖高得越多，它越破不了你的防；只有同阶附近才谈得上缠斗。
+     之前只看 danger、不看阶差，导致五阶妖也能两三下拍死高境界修士。 */
+  const g=tier-st.realm;
+  const weak=g<0?Math.max(0.05,1/(1+0.8*(-g)+0.22*g*g)):1;
   return {
     tier:tier,
-    hp:Math.max(26,Math.round(a*0.5*k)),
-    atk:Math.max(2,Math.round(a*0.5*k)),
-    def:Math.round(d*0.5*k)
+    hp:Math.max(26,Math.round(a*0.5*k*(g<0?Math.max(0.12,weak):1))),
+    atk:Math.max(2,Math.round(a*0.34*k*weak)),
+    def:Math.round(d*0.5*k*(g<0?Math.max(0.15,weak):1))
   };
 }
 /* 交手前把妖力对齐修士当前水准：老妖、别处的妖也一视同仁 */
@@ -4504,11 +5577,25 @@ function drawMobTag(m,sx,y,r){
     ctx.fillText(label,sx,top-2);
     ctx.textAlign='left';
   }
-  if(m.hp<m.hpMax||m.duel){
-    ctx.fillStyle='rgba(10,9,7,.5)';
-    ctx.fillRect(sx-13,top-17,26,3);
-    ctx.fillStyle='#c86a52';
-    ctx.fillRect(sx-13,top-17,26*clamp(m.hp/m.hpMax,0,1),3);
+  if(m.hp<m.hpMax||m.duel||m.aggro){
+    /* 血量条：外框 + 暗底 + 亮血，缠斗时更宽并标数字（MOBA 那套） */
+    const bw=m.duel?42:30, bh=3.6, bx=sx-bw/2, by=top-19;
+    ctx.fillStyle='rgba(6,7,6,.66)';
+    ctx.fillRect(bx-1,by-1,bw+2,bh+2);
+    ctx.fillStyle='#2a1410';
+    ctx.fillRect(bx,by,bw,bh);
+    const pw=bw*clamp(m.hp/m.hpMax,0,1);
+    ctx.fillStyle=m.duel?'#e0503a':'#b4593f';
+    ctx.fillRect(bx,by,pw,bh);
+    ctx.fillStyle='rgba(255,220,190,.22)';
+    ctx.fillRect(bx,by,pw,1);
+    if(m.duel){
+      ctx.font='8.5px "Noto Serif SC",serif';
+      ctx.textAlign='left';
+      ctx.fillStyle='rgba(238,214,178,.72)';
+      ctx.fillText(fmt(Math.max(0,Math.round(m.hp))),bx+bw+4,by+bh);
+      ctx.textAlign='left';
+    }
   }
 }
 function drawMobs(now){
@@ -5314,7 +6401,7 @@ function startFight(kind,danger,mob){
   updateFoeBar();
   SFX.growl();
   addLog('你与「'+mob.n+'」缠斗在一处。');
-  if(performance.now()-fightTipT>28000){ fightTipT=performance.now(); toast('右键/左键 放当前动作 · 1-4 选诀 · J 或点「斩」切近身'); }
+  if(performance.now()-fightTipT>28000){ fightTipT=performance.now(); toast('左键 点地走位 · 右键 放当前动作 · 1-4 选诀 · J 切近身'); }
 }
 function dualAttack(){
   if(!fight||fight.over) return;
@@ -5646,7 +6733,7 @@ function escapeFight(){
 function updateFight(dt,now){
   if(!fight) return;
   const m=fight.mob;
-  if(!m||m.dead||fight.over){ closeFightUI(); fight=null; return; }
+  if(!m||m.dead||fight.over){ closeFightUI(); fight=null; pendCast=-1; nav=null; return; }
   const d=Math.hypot(m.x-p.x,m.y-p.y);
   if(d>FIGHT_LEASH){
     fight.far+=dt;
@@ -5658,7 +6745,7 @@ function updateFight(dt,now){
   }
   if(fight.wind>0){
     fight.wind-=dt; m.mv=false;
-    if(fight.wind<=0) foeStrike();
+    if(fight.wind<=0){ foeStrike(); if(!fight) return; }   /* 被打死时战斗会清空，别再往下用 fight */
   }
   if(fight.wind<=0&&d>54){
     const sp=m.wild?104:86;
@@ -5666,6 +6753,16 @@ function updateFight(dt,now){
     tryMoveMob(m,Math.cos(ang)*sp*dt,Math.sin(ang)*sp*dt);
     m.mv=true; m.aggro=true;
   } else if(fight.wind<=0) m.mv=false;
+  /* 自动趋近的这位，进射程就替玩家出手 */
+  if(pendCast!==-1){
+    const sp2=pendCast>=0?hotList()[pendCast]:null;
+    const need=pendCast===ARM_MELEE?FIGHT_RANGE*0.86:(sp2?(sp2.rng||440)*0.88:9999);
+    if(now>pendT+3000){ pendCast=-1; }
+    else if(d<=need){
+      const i=pendCast; pendCast=-1; nav=null;
+      if(i===ARM_MELEE) dualAttack(); else castSlot(i);
+    } else if(!nav){ nav={x:m.x,y:m.y}; navT=performance.now(); navStuck=0; }
+  }
   fight.foeCd-=dt;
   if(d<=80&&fight.foeCd<=0&&fight.wind<=0){
     fight.wind=0.52;
@@ -6405,8 +7502,8 @@ window.addEventListener('keydown',e=>{
   if(mapOpen) return;
   /* 战中：1-4 选诀并施放 · J 斩击（可选） · 右键放当前动作 */
   if(fight){
-    if(k==='1'||k==='2'||k==='3'||k==='4'){ armSlot(+k-1); castSlot(+k-1); return; }
-    if(k==='j'){ armSlot(ARM_MELEE); return; }
+    if(k==='1'||k==='2'||k==='3'||k==='4'){ ringT=performance.now(); armSlot(+k-1); castSlot(+k-1); return; }
+    if(k==='j'){ ringT=performance.now(); armSlot(ARM_MELEE); return; }
     if(k==='m'){ toggleSound(); return; }
     return;
   }
@@ -6420,7 +7517,7 @@ window.addEventListener('keydown',e=>{
   if(k==='z'){ setFlyMult(-FLY_STEP); return; }
   if(k==='x'){ setFlyMult(FLY_STEP); return; }
   if(k==='j'){
-    if(!uiOpen) strikeNear();
+    if(!uiOpen&&!inside) strikeNear();
     return;
   }
   if(k==='f'){
@@ -6428,8 +7525,9 @@ window.addEventListener('keydown',e=>{
     return;
   }
   if(k==='e'&&!uiOpen){
+    if(inside){ insideInteract(); return; }
+    if(poiFirst()){ enterPoi(nearPoi); return; }
     if(nearNpc){ openTalk(nearNpc); return; }
-    if(nearPoi) openPoi(nearPoi);
   }
   if(k==='q'&&!uiOpen) meditate();
 });
@@ -6478,8 +7576,9 @@ function setupTouch(){
   }
   el.btnE.addEventListener('click',()=>{
     if(uiOpen||fight)return;
+    if(inside){ insideInteract(); return; }
+    if(poiFirst()){ enterPoi(nearPoi); return; }
     if(nearNpc){ openTalk(nearNpc); return; }
-    if(nearPoi)openPoi(nearPoi);
   });
   let cid=null;
   const R=44;
@@ -6505,7 +7604,7 @@ function save(){
   try{
     const d={realm:st.realm,xiuwei:st.xiuwei,hp:st.hp,hpMax:st.hpMax,mp:st.mp,mpMax:st.mpMax,
       st:st.st,stMax:st.stMax,atk:st.atk,def:st.def,stones:st.stones,bag:JSON.stringify(st.bag),weapon:st.weapon||'',refine:JSON.stringify(st.refine||{}),beast:st.beast||0,arts:(st.arts||[]).join(','),artSlots:(st.artSlots||[]).join(','),spells:(st.spells||[]).join(','),spProf:JSON.stringify(st.spProf||{}),hot:(st.hot||[]).map(function(x){return x||'';}).join(','),daoBonus:st.daoBonus||0,
-      timeMin:st.timeMin,day:st.day,x:p.x,y:p.y,flyMult:st.flyMult||1};
+      timeMin:st.timeMin,day:st.day,x:(inside?inside.outX:p.x),y:(inside?inside.outY:p.y),flyMult:st.flyMult||1};
     localStorage.setItem(SAVE,JSON.stringify(d));
   }catch(e){}
 }
@@ -6705,15 +7804,28 @@ function init(){
   encNeed=300+Math.random()*260;
 
   const hasSave=!!localStorage.getItem(SAVE);
-  el.startHint.textContent=(hasSave?'· 已读取上次的足迹 ·':'· 一切从这片无名山野开始 ·')+'　道祖之境 · 右键放当前动作 · Z X 调剑速';
+  el.startHint.textContent=(hasSave?'· 已读取上次的足迹 ·':'· 一切从这片无名山野开始 ·')+'　左键点地走位 · 右键出招 · Z X 调剑速';
 
   setupTouch();
   requestAnimationFrame(loop);
 }
 
+function bldBlockAt(x,y){
+  for(const poi of pois){
+    const base=BLDSZ[poi.kind]; if(!base)continue;
+    const k=poi.s||1, w=base[0]*k*0.40, h=base[1]*k;
+    if(x>poi.x-w&&x<poi.x+w&&y>poi.y-h*0.60&&y<poi.y+10) return true;
+  }
+  return false;
+}
 function canStand(x,y){
   const r=9;
-  return passableAt(x-r,y-4)&&passableAt(x+r,y-4)&&passableAt(x-r,y+7)&&passableAt(x+r,y+7);
+  if(!(passableAt(x-r,y-4)&&passableAt(x+r,y-4)&&passableAt(x-r,y+7)&&passableAt(x+r,y+7)))return false;
+  /* 屋檐不再能穿过去；已经站在檐下的不拦，让人自己能走出来 */
+  if(bldBlockAt(x,y-4)||bldBlockAt(x,y+7)||bldBlockAt(x-r,y)||bldBlockAt(x+r,y)){
+    if(!(bldBlockAt(p.x,p.y-4)||bldBlockAt(p.x,p.y+7))) return false;
+  }
+  return true;
 }
 
 function loop(t){
@@ -6755,6 +7867,8 @@ function update(dt){
     return;
   }
 
+  if(inside){ updateInside(dt); return; }
+
   // 输入
   let dx=0,dy=0;
   if(keys['w']||keys['arrowup'])dy-=1;
@@ -6764,11 +7878,21 @@ function update(dt){
   if(touchActive&&(Math.abs(touchVec.x)>0.15||Math.abs(touchVec.y)>0.15)){
     dx=touchVec.x;dy=touchVec.y;
   }
-  const mag=Math.hypot(dx,dy);
+  let mag=Math.hypot(dx,dy);
+  /* 左键点地：键盘或摇杆一动就把控制权交回，免得两边抢着走 */
+  if(nav){
+    if(mag>0.1){ nav=null; }
+    else{
+      const vx=nav.x-p.x, vy=nav.y-p.y, vd=Math.hypot(vx,vy);
+      if(vd<5){ nav=null; }
+      else { dx=vx/vd; dy=vy/vd; mag=1; }
+    }
+  }
   sprinting=(!st.flying&&keys['shift']&&st.st>1&&mag>0.1);
 
   const tx=Math.floor(p.x/TS),ty=Math.floor(p.y/TS);
   const base=st.flying?flySpeed():118*(sprinting?1.62:1)*speedMult(tx,ty);
+  const px0=p.x, py0=p.y;
 
   if(mag>0.1){
     dx/=mag;dy/=mag;
@@ -6839,6 +7963,12 @@ function update(dt){
     st.st=Math.min(st.stMax,st.st+dt*6.5);
   }
 
+  /* 点地走位卡住（撞山、撞水）就自动作废，别让人对着墙较劲 */
+  if(nav && mag>0.1){
+    if(Math.abs(p.x-px0)<0.02 && Math.abs(p.y-py0)<0.02) navStuck+=dt; else navStuck=0;
+    if(navStuck>0.28){ nav=null; navStuck=0; pendCast=-1; toast('前路不通 · 换个方向'); }
+  }
+
   // 气血·灵力与攻击同数（修为、兵刃、法门一变，三条数一起走）
   syncVitals();
 
@@ -6885,7 +8015,7 @@ function update(dt){
   if(fight){
     el.hint.classList.remove('on');
     if(inTownAt(p.x,p.y)) escapeFight();
-  } else if(nearNpc){
+  } else if(nearNpc&&!poiFirst()){
     el.hint.classList.add('on');
     el.hint.innerHTML='按 <kbd>E</kbd> 与 '+nearNpc.n+' 交谈';
   } else if(nearPoi){
@@ -6925,6 +8055,127 @@ function minorEvent(){
   updateHUD();
 }
 
+/* ===== MOBA 式地面指引：落点、射程、术程，全画在地上 ===== */
+function drawNavGuide(now){
+  if(!nav) return;
+  const sx=nav.x-cam.x, sy=nav.y-cam.y;
+  const age=(now-navT)/1000;
+  ctx.save();
+  if(age<0.55){
+    const k=clamp(age/0.55,0,1);
+    ctx.strokeStyle='rgba(140,244,178,'+(0.55*(1-k)).toFixed(3)+')';
+    ctx.lineWidth=1.4;
+    const rr=10+k*24;
+    ctx.beginPath();ctx.ellipse(sx,sy,rr,rr*0.52,0,0,7);ctx.stroke();
+  }
+  const pr=8+Math.sin(now*0.009)*1.5;
+  ctx.strokeStyle='rgba(146,246,180,.85)';
+  ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.ellipse(sx,sy,pr,pr*0.52,0,0,7);ctx.stroke();
+  ctx.globalAlpha=0.40;
+  ctx.beginPath();ctx.ellipse(sx,sy,pr*1.85,pr*0.96,0,0,7);ctx.stroke();
+  ctx.globalAlpha=1;
+  const ang=Math.atan2(nav.y-p.y,nav.x-p.x);
+  ctx.translate(sx,sy-16);
+  ctx.rotate(ang);
+  ctx.fillStyle='rgba(160,248,190,.9)';
+  ctx.beginPath();ctx.moveTo(7,0);ctx.lineTo(-4,-3.6);ctx.lineTo(-1.5,0);ctx.lineTo(-4,3.6);ctx.closePath();ctx.fill();
+  ctx.restore();
+}
+function drawFightGuide(now){
+  if(!fight) return;
+  const sx=p.x-cam.x, sy=p.y-cam.y+6;
+  const sp=armed>=0?hotList()[armed]:null;
+  ctx.save();
+  ctx.setLineDash([5,8]);
+  /* 平A射程：淡红虚圈 */
+  ctx.strokeStyle='rgba(255,150,120,.20)';
+  ctx.lineWidth=1.2;
+  ctx.beginPath();ctx.ellipse(sx,sy,FIGHT_RANGE,FIGHT_RANGE*0.55,0,0,7);ctx.stroke();
+  /* 当前符诀术程：只在刚按/点过技能后亮 1.8s（MOBA 的手感，平时不压画面） */
+  if(sp && now-ringT<1800){
+    const a=clamp(1-(now-ringT)/1800,0,1);
+    ctx.strokeStyle='rgba(150,220,255,'+(0.30*a)+')';
+    ctx.beginPath();ctx.ellipse(sx,sy,sp.rng,sp.rng*0.55,0,0,7);ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  /* 锁定目标脚下常驻红环（选中谁就打谁） */
+  if(fight.mob && !fight.mob.dead){
+    const tx=fight.mob.x-cam.x, ty=fight.mob.y-cam.y+6;
+    const pulse=0.55+0.3*Math.sin(now/240);
+    ctx.strokeStyle='rgba(232,86,62,'+pulse+')';
+    ctx.lineWidth=2;
+    ctx.beginPath();ctx.ellipse(tx,ty,18,9,0,0,7);ctx.stroke();
+    ctx.strokeStyle='rgba(232,86,62,'+(pulse*0.35)+')';
+    ctx.lineWidth=1;
+    ctx.beginPath();ctx.ellipse(tx,ty,23,11.5,0,0,7);ctx.stroke();
+  }
+  if(mouseW.inCvs){
+    const mx=mouseW.x-cam.x, my=mouseW.y-cam.y;
+    /* 群攻：先把这一诀要覆盖的圈画出来 */
+    if(sp && sp.mode==='aoe'){
+      ctx.strokeStyle='rgba(160,225,255,.32)';
+      ctx.lineWidth=1.2;
+      ctx.beginPath();ctx.ellipse(mx,my,sp.rad,sp.rad*0.55,0,0,7);ctx.stroke();
+    }
+    ctx.strokeStyle='rgba(224,240,255,.38)';
+    ctx.beginPath();
+    ctx.moveTo(mx-5,my);ctx.lineTo(mx+5,my);
+    ctx.moveTo(mx,my-5);ctx.lineTo(mx,my+5);
+    ctx.stroke();
+  }
+  /* 指到谁身上，就给谁套一圈红环 */
+  if(hoverMob && !hoverMob.dead){
+    const mx=hoverMob.x-cam.x, my=hoverMob.y-cam.y;
+    ctx.strokeStyle='rgba(255,120,90,.8)';
+    ctx.lineWidth=1.8;
+    ctx.beginPath();ctx.ellipse(mx,my+6,15,7.6,0,0,7);ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* 头顶血蓝条：只在战斗或受伤时露出来，平时不压画面（MOBA 那套站位视线） */
+function drawPlayerPlate(now){
+  const hp=st.hp, hpMax=st.hpMax, mp=st.mp, mpMax=st.mpMax;
+  const hurt=hp<hpMax-0.5;
+  if(!fight&&!hurt) return;
+  const sx=p.x-cam.x, sy=p.y-cam.y-(st.flying?58:46);
+  /* 一整块属于「自己」的底板（怪物只有一条细红条，不会认错），里面两条各自带血/灵标签 */
+  const pw2=34, ph=18;
+  const px0=sx-pw2/2-9, py0=sy-3.2;
+  ctx.fillStyle='rgba(7,9,8,.78)';
+  ctx.fillRect(px0,py0,pw2+12,ph);
+  ctx.strokeStyle='rgba(150,130,96,.35)';
+  ctx.lineWidth=1;
+  ctx.strokeRect(px0+0.5,py0+0.5,pw2+11,ph-1);
+  const rows=[
+    {v:hp,max:hpMax,y:py0+3.0,  h:4.0, w:pw2,    lut:'血', col:(hp/hpMax<0.3)?'#e2452f':'#5cbf63', bg:'#2b1210'},
+    {v:mp,max:mpMax,y:py0+10.6, h:2.6, w:pw2*0.7,lut:'灵', col:'#4a90e0', bg:'#101b2b'}
+  ];
+  for(const r of rows){
+    const x=px0+9;
+    ctx.fillStyle=r.bg; ctx.fillRect(x,r.y,r.w,r.h);
+    const v=r.w*clamp(r.v/r.max,0,1);
+    ctx.fillStyle=r.col; ctx.fillRect(x,r.y,v,r.h);
+    ctx.fillStyle='rgba(255,255,255,.20)'; ctx.fillRect(x,r.y,v,1);
+    /* 四刻线：看清掉到几成 */
+    ctx.fillStyle='rgba(0,0,0,.26)';
+    for(let i=1;i<4;i++) ctx.fillRect(x+r.w*i/4,r.y,1,r.h);
+    /* 血 / 灵 小字，颜色跟条对上 */
+    ctx.font='7px "Noto Serif SC",serif';
+    ctx.textAlign='right';
+    ctx.fillStyle=r.col;
+    ctx.fillText(r.lut,x-1.6,r.y+r.h);
+    ctx.textAlign='left';
+  }
+  /* 血过三成：整块闪红边 */
+  if(hp/hpMax<0.3){
+    const a=0.4+0.28*Math.sin(now/150);
+    ctx.strokeStyle='rgba(226,69,47,'+a+')';
+    ctx.lineWidth=1.2;
+    ctx.strokeRect(px0+0.5,py0+0.5,pw2+11,ph-1);
+  }
+}
 function render(t){
   ctx.save();
   ctx.setTransform(1,0,0,1,0,0);
@@ -6936,6 +8187,9 @@ function render(t){
     oy=(Math.random()-0.5)*camShake*0.8;
   }
   ctx.setTransform(dpr*Z,0,0,dpr*Z,ox*dpr*Z,oy*dpr*Z);
+  if(inside){
+    drawInside(t);
+  } else {
   drawWorld();
   drawTown();
   drawPois(t);
@@ -6944,7 +8198,10 @@ function render(t){
   drawMobs(t);
   drawDust();
   drawPlayer(t);
+  drawPlayerPlate(t);
   drawWfx();
+  drawNavGuide(t);
+  drawFightGuide(t);
   drawMotes(t);
   if(texPat){
     ctx.globalAlpha=0.42;
@@ -6954,6 +8211,7 @@ function render(t){
   }
   drawNight();
   drawMini();
+  }
   /* 交击时的边缘光晕：受击红、暴击金、符诀随色 */
   if(vigA>0.004){
     ctx.save();
